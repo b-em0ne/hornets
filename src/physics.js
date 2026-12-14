@@ -112,11 +112,14 @@ function separatePlayers(a, b) {
   }
 
   // Bleed the approach velocity so pressing together does not keep rebuilding
-  // the penetration every tick.
+  // the penetration every tick. This must only run while the two bodies are
+  // actually in contact: at any distance it turned into a phantom push that
+  // halved movement speed and damped jumps depending on where the other
+  // player was standing.
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist > 1e-6) {
+  if (dist > 1e-6 && dist <= minDist + 0.5) {
     nx = dx / dist;
     ny = dy / dist;
     const relativeNormal = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
@@ -147,6 +150,10 @@ function updatePlayer(player, rawInput) {
   if (input.jump && !player.prevInput.jump && player.onGround) {
     player.vy = -k.jumpSpeed;
     player.onGround = false;
+  } else if (!input.jump && player.prevInput.jump && player.vy < 0) {
+    // Releasing the jump key while rising cuts the jump short, so a tap is a
+    // short hop and holding gives the full jump.
+    player.vy *= k.jumpReleaseCut;
   }
 
   if (input.kick && !player.prevInput.kick && player.kickCooldown <= 0) {

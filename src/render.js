@@ -28,6 +28,23 @@ function formatClock(ticks) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+// Interpolate a player pose for rendering. The foot is part of the same body,
+// so it must use the same interpolation factor as the head; interpolating only
+// the head left the shoe snapping between simulation ticks (visible wobble).
+export function interpolatePlayer(prevP, p, t) {
+  const prevFoot = prevP.foot || p.foot;
+  return {
+    ...p,
+    x: lerp(prevP.x, p.x, t),
+    y: lerp(prevP.y, p.y, t),
+    foot: {
+      ...p.foot,
+      x: lerp(prevFoot.x, p.foot.x, t),
+      y: lerp(prevFoot.y, p.foot.y, t),
+    },
+  };
+}
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2D context unavailable');
@@ -300,14 +317,7 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 2; i += 1) {
       const p = curr.players[i];
       const prevP = samePhase ? prev.players[i] : p;
-      const rendered = {
-        ...p,
-        x: lerp(prevP.x, p.x, t),
-        y: lerp(prevP.y, p.y, t),
-        foot: p.foot,
-        facing: p.facing,
-      };
-      drawPlayer(rendered, colors[i][0], colors[i][1]);
+      drawPlayer(interpolatePlayer(prevP, p, t), colors[i][0], colors[i][1]);
     }
 
     drawHud(curr);

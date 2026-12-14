@@ -113,7 +113,8 @@ input.read() ──► game.advance(state, inputs) ──► render.draw(prev, n
 - Heads cannot overlap: player separation runs iteratively, and when one player
   is pinned against a wall the other takes the remaining correction (lifting the
   higher head as a last resort), so pressing into each other never leaves them
-  embedded.
+  embedded. Approach velocity is only bled while the bodies are actually
+  touching, so players never exchange momentum across the pitch.
 - A ball that stays slow while not touching the ground (balanced on a crossbar
   or a head) is nudged after `ball.stuck.ticksBeforeNudge` ticks. All nudges are
   deterministic (no randomness), keeping replays reproducible.
@@ -135,17 +136,20 @@ geometry, and render colours/DPR cap.
 npm test
 ```
 
-Runs the physics, rules and collision-regression suites in Node (28 tests). The
+Runs the physics, rules, collision and movement suites in Node (32 tests). The
 same suites run in the browser at `/tests/index.html`.
 
 Covered: ground/wall/crossbar tunnelling, speed cap, ball pinned between two
 heads, ball squeezed between two pressing/jumping players (must pop up, never
 through the floor), a player landing on the ball, player-vs-player overlap,
 the out-of-arena safety net and its warning, ball balanced on the crossbar, kick
-impulse, determinism, JSON round-trip, long-run sanity, kickoff countdown, clock
-only running in play, goal scoring for both sides, goal pause and kickoff reset,
-full time with a lead, golden goal activation and finish, pause/resume, state
-immutability, and phase serialisation.
+impulse, full running speed and no phantom push between distant players, jump
+height/air time independent of the opponent's position, shorter jumps when the
+key is released, rendered foot interpolation, determinism, JSON round-trip,
+long-run sanity, kickoff countdown, clock only running in play, goal scoring for
+both sides, goal pause and kickoff reset, full time with a lead, golden goal
+activation and finish, pause/resume, state immutability, and phase
+serialisation.
 
 ## Debug helpers (dev only)
 
@@ -162,12 +166,17 @@ The hook does not exist without the query flag.
 
 ## Verified so far
 
-- `npm test`: 28/28 passing (Node and Chrome).
+- `npm test`: 32/32 passing (Node and Chrome).
 - Chrome (desktop, 1300×850 window): menu, start, kickoff "READY"/"GO!" banner,
   movement, jump, kick contacting the ball, goal + score + "GOAL!" banner,
   goal pause and kickoff reset, pause on blur with frozen clock, resume, full
   time end screen with winner, golden goal label and finish, rematch reset.
   No console errors observed during these runs.
+- Chrome movement run: holding right for 60 ticks covered 346 px, reached the
+  configured 360 px/s, and left the distant opponent at exactly its starting
+  position. A 2-tick jump lasted 24 ticks and rose 74 px; a held jump lasted
+  39 ticks and rose 173 px. Air time was identical with the opponent at
+  1100/700/600/590 px.
 - Chrome squeeze run: both players held toward the centre ball with periodic
   jumps for 720 ticks. Ball centre stayed at or above the resting floor limit
   (never below), popped up to y≈289, players never came closer than 68 px
@@ -190,3 +199,10 @@ stages), audio (none yet), sustained 144 Hz play on a real device.
   clamp after all contacts, player-vs-player separation, and an out-of-arena
   safety net with logged warnings. Added `tests/collisions.test.js` (28 tests
   total).
+- **Stage 1 movement bugfix** — the player pair exchanged velocity every tick
+  even when far apart, which capped movement at ~63 px/s and made falls (and
+  therefore jumps) float whenever the opponent was nearby. The impulse now only
+  applies while the heads touch. Feet are interpolated with the head during
+  rendering (no more shoe wobble), jump release cuts the arc for a short hop,
+  and gravity/jump speed were retuned for a tighter 0.67 s full jump. Added
+  `tests/movement.test.js` (32 tests total).
