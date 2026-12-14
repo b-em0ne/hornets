@@ -1,0 +1,137 @@
+// Match rules: phases, clock, goals, golden goal, kickoff resets.
+// Pure functions only. The state object is never mutated.
+import { CONFIG } from './config.js';
+import { stepPhysics } from './physics.js';
+import { PHASES, createMatchState, kickoffState } from './state.js';
+
+const TPS = CONFIG.loop.ticksPerSecond;
+const DURATION_TICKS = Math.round(CONFIG.match.durationSeconds * TPS);
+const KICKOFF_TICKS = Math.max(1, Math.round(CONFIG.match.kickoffSeconds * TPS));
+const GOAL_PAUSE_TICKS = Math.max(1, Math.round(CONFIG.match.goalPauseSeconds * TPS));
+const GOAL_TOP = CONFIG.field.groundY - CONFIG.field.goalMouthHeight;
+
+export const TIMING = Object.freeze({
+  durationTicks: DURATION_TICKS,
+  kickoffTicks: KICKOFF_TICKS,
+  goalPauseTicks: GOAL_PAUSE_TICKS,
+});
+
+export function createMatch(options = {}) {
+  const phase = options.phase || PHASES.MENU;
+  return createMatchState({
+    phase,
+    phaseTicks: phase === PHASES.KICKOFF ? KICKOFF_TICKS : 0,
+    clockTicks: DURATION_TICKS,
+  });
+}
+
+function finish(state, events) {
+  const [a, b] = state.score;
+  return {
+    ...state,
+    phase: PHASES.GAMEOVER,
+    phaseTicks: 0,
+    resumePhase: null,
+    winner: a === b ? null : a > b ? 0 : 1,
+    events,
+  };
+}
+
+function tickClock(state, events) {
+  if (state.clockTicks <= 0) return state;
+  const left = state.clockTicks - 1;
+  if (left > 0) return { ...state, clockTicks: left, events };
+
+  if (state.score[0] === state.score[1] && CONFIG.match.goldenGoal && !state.goldenGoal) {
+    return {
+      ...state,
+      clockTicks: 0,
+      goldenGoal: true,
+      events: [...events, { type: 'golden' }],
+    };
+  }
+  return finish({ ...state, clockTicks: 0 }, [...events, { type: 'end' }]);
+}
+
+export function advance(state, inputs) {
+  const tick = state.tick + 1;
+
+  switch (state.phase) {
+    case PHASES.MENU:
+    case PHASES.PAUSED:
+    case PHASES.GAMEOVER:
+      return { ...state, events: [] };
+
+    case PHASES.KICKOFF: {
+      if (state.phaseTicks > 1) {
+        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [] };
+      }
+      return { ...state, tick, phase: PHASES.PLAYING, phaseTicks: 0, events: [{ type: 'go' }] };
+    }
+
+    case PHASES.GOAL: {
+      if (state.phaseTicks > 1) {
+        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [] };
+      }
+      if (state.goldenGoal) {
+        return finish({ ...state, tick }, [{ type: 'end' }]);
+      }
+      return {
+        ...kickoffState({ ...state, tick }),
+        phaseTicks: KICKOFF_TICKS,
+        events: [{ type: 'kickoff' }],
+      };
+    }
+
+    case PHASES.PLAYING: {
+      let next = stepPhysics(state, inputs);
+      const events = [];
+
+      const leftGoal = next.ball.x < 0 && next.ball.y > GOAL_TOP;
+      const rightGoal = next.ball.x > CONFIG.world.width && next.ball.y > GOAL_TOP;
+
+      if (leftGoal || rightGoal) {
+        const scorer = leftGoal ? 1 : 0;
+        const score = [next.score[0], next.score[1]];
+        score[scorer] += 1;
+        return {
+          ...next,
+          phase: PHASES.GOAL,
+          phaseTicks: GOAL_PAUSE_TICKS,
+          lastScorer: scorer,
+          score,
+          events: [{ type: 'goal', scorer }],
+        };
+      }
+
+      next = tickClock(next, events);
+      return next;
+    }
+
+    default:
+      return state;
+  }
+}
+
+export function pauseMatch(state) {
+  const pausable = [PHASES.PLAYING, PHASES.KICKOFF, PHASES.GOAL];
+  if (!pausable.includes(state.phase)) return state;
+  return {
+    ...state,
+    phase: PHASES.PAUSED,
+    resumePhase: state.phase,
+    events: [{ type: 'pause' }],
+  };
+}
+
+export function resumeMatch(state) {
+  if (state.phase !== PHASES.PAUSED || !state.resumePhase) return state;
+  return {
+    ...state,
+    phase: state.resumePhase,
+    resumePhase: null,
+    events: [{ type: 'resume' }],
+  };
+}
+
+export { KICKOFF_TICKS, GOAL_PAUSE_TICKS, DURATION_TICKS };

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b10" />
+    <title>Hornets</title>
+    <link rel="stylesheet" href="./styles/main.css" />
+  </head>
+  <body>
+    <canvas id="game" role="img" aria-label="Hornets match field"></canvas>
+
+    <div id="ui">
+      <section id="screen-menu" class="screen" aria-labelledby="menu-title">
+        <div class="card">
+          <p class="eyebrow">2 players &middot; one keyboard</p>
+          <h1 id="menu-title">Hornets</h1>
+          <p class="lede">
+            Score more goals than your rival. If the score is level after 90 seconds,
+            the next goal wins.
+          </p>
+          <button id="btn-start" class="btn btn-primary" type="button">Start match</button>
+          <div class="controls">
+            <div class="controls-col">
+              <h2>Player 1</h2>
+              <p><kbd>A</kbd><kbd>D</kbd> move &middot; <kbd>W</kbd> jump &middot; <kbd>Space</kbd> kick</p>
+            </div>
+            <div class="controls-col">
+              <h2>Player 2</h2>
+              <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> move &middot; <kbd>&uarr;</kbd> jump &middot; <kbd>Enter</kbd> kick</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-pause" class="screen" hidden aria-labelledby="pause-title">
+        <div class="card card-small">
+          <h2 id="pause-title">Paused</h2>
+          <p class="lede">The match pauses when the window loses focus.</p>
+          <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+        </div>
+      </section>
+
+      <section id="screen-end" class="screen" hidden aria-labelledby="end-title">
+        <div class="card card-small">
+          <p class="eyebrow" id="end-note">Full time</p>
+          <h2 id="end-title">Player 1 wins</h2>
+          <p class="score-line" id="end-score">0 &ndash; 0</p>
+          <button id="btn-rematch" class="btn btn-primary" type="button">
+            Rematch <span class="hint">Enter</span>
+          </button>
+        </div>
+      </section>
+
+      <p id="rotate-hint" class="rotate-hint">Rotate your device to landscape</p>
+    </div>
+
+    <noscript>
+      <p class="noscript">Hornets needs JavaScript and a canvas-capable browser.</p>
+    </noscript>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

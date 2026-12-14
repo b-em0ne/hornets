@@ -1,0 +1,154 @@
+import { CONFIG } from '../src/config.js';
+import { advance, createMatch, pauseMatch, resumeMatch, TIMING } from '../src/game.js';
+import { test, assert, assertEqual } from './harness.js';
+
+const IDLE = { left: false, right: false, jump: false, kick: false };
+const IDLE_INPUTS = [{ ...IDLE }, { ...IDLE }];
+const W = CONFIG.world.width;
+const G = CONFIG.field.groundY;
+
+function step(state, ticks) {
+  let next = state;
+  for (let i = 0; i < ticks; i += 1) next = advance(next, IDLE_INPUTS);
+  return next;
+}
+
+function kickoffStarted() {
+  return step(createMatch({ phase: 'kickoff' }), TIMING.kickoffTicks);
+}
+
+function inPlay(overrides = {}) {
+  return { ...createMatch({ phase: 'playing' }), ...overrides };
+}
+
+function ballAt(state, x, y) {
+  return { ...state, ball: { ...state.ball, x, y, vx: 0, vy: 0 } };
+}
+
+test('configuration produces a 90 second match', () => {
+  assertEqual(TIMING.durationTicks, 90 * CONFIG.loop.ticksPerSecond, 'clock length');
+  const state = createMatch();
+  assertEqual(state.phase, 'menu', 'a new match starts in the menu');
+  assertEqual(state.score, [0, 0], 'score starts level');
+  assertEqual(state.clockTicks, TIMING.durationTicks, 'clock starts full');
+});
+
+test('kickoff countdown hands over to play', () => {
+  let state = createMatch({ phase: 'kickoff' });
+  state = step(state, TIMING.kickoffTicks - 1);
+  assertEqual(state.phase, 'kickoff', 'still counting down');
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'playing', 'play should start after the countdown');
+});
+
+test('clock only runs during play', () => {
+  let state = kickoffStarted();
+  const atStart = state.clockTicks;
+  state = step(state, 60);
+  assertEqual(state.clockTicks, atStart - 60, 'one second of play');
+});
+
+test('a goal scores for the other player and pauses play', () => {
+  let state = inPlay();
+  state = ballAt(state, -1, 600);
+  const clock = state.clockTicks;
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'goal', 'goal phase');
+  assertEqual(state.score, [0, 1], 'right player scores in the left goal');
+  assertEqual(state.lastScorer, 1, 'scorer recorded');
+  assertEqual(state.clockTicks, clock, 'clock pauses during the goal');
+});
+
+test('kickoff resets bodies but keeps the score and clock', () => {
+  let state = inPlay();
+  state = ballAt(state, W + 1, 600);
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.score, [1, 0], 'left player scores in the right goal');
+
+  const clock = state.clockTicks;
+  state = step(state, TIMING.goalPauseTicks);
+  assertEqual(state.phase, 'kickoff', 'kickoff after the goal pause');
+  assertEqual(state.score, [1, 0], 'score preserved');
+  assertEqual(state.clockTicks, clock, 'clock preserved');
+  assertEqual(state.ball.x, W / 2, 'ball back at the centre');
+  assertEqual(state.players[0].x, W / 2 - CONFIG.player.kickoffInset, 'left player reset');
+  assertEqual(state.players[1].x, W / 2 + CONFIG.player.kickoffInset, 'right player reset');
+});
+
+test('full time with a lead ends the match', () => {
+  let state = inPlay({ clockTicks: 1, score: [2, 1] });
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'gameover', 'match should end');
+  assertEqual(state.winner, 0, 'player 1 wins');
+  assertEqual(state.clockTicks, 0, 'clock at zero');
+});
+
+test('full time on a draw starts golden goal', () => {
+  let state = inPlay({ clockTicks: 1, score: [1, 1] });
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'playing', 'still playing');
+  assertEqual(state.goldenGoal, true, 'golden goal armed');
+  assertEqual(state.clockTicks, 0, 'clock stopped at zero');
+});
+
+test('a golden goal ends the match immediately', () => {
+  let state = inPlay({ clockTicks: 0, goldenGoal: true, score: [1, 1] });
+  state = ballAt(state, -1, 600);
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'goal', 'goal registered');
+  assertEqual(state.score, [1, 2], 'score updated');
+
+  state = step(state, TIMING.goalPauseTicks);
+  assertEqual(state.phase, 'gameover', 'golden goal ends the match');
+  assertEqual(state.winner, 1, 'player 2 wins');
+});
+
+test('pause freezes the clock and resume restores play', () => {
+  let state = kickoffStarted();
+  const paused = pauseMatch(state);
+  assertEqual(paused.phase, 'paused', 'pause phase');
+  const clock = paused.clockTicks;
+  state = step(paused, 240);
+  assertEqual(state.clockTicks, clock, 'clock frozen while paused');
+  const resumed = resumeMatch(state);
+  assertEqual(resumed.phase, 'playing', 'resume returns to play');
+  assertEqual(resumeMatch(resumed), resumed, 'resume is a no-op outside pause');
+});
+
+test('advance never mutates the state it was given', () => {
+  const state = inPlay();
+  const snapshot = JSON.stringify(state);
+  advance(state, [{ ...IDLE, right: true, kick: true }, { ...IDLE }]);
+  assertEqual(JSON.stringify(state), snapshot, 'input state was mutated');
+});
+
+test('menu advance is inert', () => {
+  const state = createMatch();
+  const next = advance(state, [{ ...IDLE, kick: true }, { ...IDLE }]);
+  assertEqual(next.tick, state.tick, 'menu should not tick');
+  assertEqual(next.phase, 'menu', 'still in the menu');
+});
+
+test('every phase survives a JSON round-trip', () => {
+  const goal = ballAt(inPlay(), -1, 600);
+  const states = [
+    createMatch(),
+    createMatch({ phase: 'kickoff' }),
+    inPlay(),
+    advance(goal, IDLE_INPUTS),
+    pauseMatch(inPlay()),
+    inPlay({ phase: 'gameover', winner: 0 }),
+  ];
+  for (const state of states) {
+    assertEqual(JSON.parse(JSON.stringify(state)), state, `phase ${state.phase}`);
+  }
+});
+
+test('a finished match stays finished', () => {
+  let state = inPlay({ clockTicks: 1, score: [3, 0] });
+  state = advance(state, IDLE_INPUTS);
+  const after = step(state, 120);
+  assertEqual(after.phase, 'gameover', 'phase does not change');
+  assertEqual(after.winner, 0, 'winner does not change');
+  assertEqual(after.score, [3, 0], 'score does not change');
+});

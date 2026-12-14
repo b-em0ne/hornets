@@ -1,0 +1,11 @@
+{
+  "name": "hornets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Original 2D 1v1 head-soccer game (HTML5 canvas, vanilla ES modules).",
+  "scripts": {
+    "test": "node tests/run-node.mjs",
+    "serve": "python -m http.server 8000"
+  }
+}

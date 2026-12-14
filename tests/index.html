@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hornets — tests</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: #0b1117;
+        color: #e6eef7;
+      }
+      h1 {
+        font: 700 22px/1.2 system-ui, sans-serif;
+        margin: 0 0 4px;
+      }
+      p.summary {
+        margin: 0 0 20px;
+        color: #9fb2c7;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        max-width: 900px;
+      }
+      li {
+        padding: 8px 12px;
+        border-radius: 8px;
+        margin-bottom: 6px;
+        background: #131c26;
+        border-left: 3px solid #2ecc71;
+      }
+      li.fail {
+        border-left-color: #ff5d5d;
+        background: #241317;
+      }
+      pre {
+        margin: 6px 0 0;
+        white-space: pre-wrap;
+        color: #ffb4b4;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Hornets — physics &amp; rules</h1>
+    <p class="summary" id="summary">Running…</p>
+    <ul id="results"></ul>
+
+    <script type="module">
+      import '../tests/physics.test.js';
+      import '../tests/rules.test.js';
+      import { runAll } from '../tests/harness.js';
+
+      const list = document.getElementById('results');
+      const summary = document.getElementById('summary');
+      let passed = 0;
+      let total = 0;
+
+      const results = await runAll((result) => {
+        total += 1;
+        if (result.pass) passed += 1;
+        const item = document.createElement('li');
+        item.className = result.pass ? 'pass' : 'fail';
+        item.textContent = `${result.pass ? 'ok' : 'FAIL'}  ${result.name}`;
+        if (!result.pass) {
+          const pre = document.createElement('pre');
+          pre.textContent = result.error;
+          item.appendChild(pre);
+        }
+        list.appendChild(item);
+      });
+
+      summary.textContent = `${passed} / ${results.length} passed`;
+      summary.style.color = passed === results.length ? '#8ce99a' : '#ff8a8a';
+    </script>
+  </body>
+</html>
