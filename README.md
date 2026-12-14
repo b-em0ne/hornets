@@ -101,12 +101,26 @@ input.read() ──► game.advance(state, inputs) ──► render.draw(prev, n
   goals, crossbars, net back walls). The ball is a circle, heads are circles.
 - The ball is clamped to `ball.maxSpeed`; each tick is split into substeps of at
   most `ball.maxSubstepDistance`.
-- Every substep resolves arena contacts twice (before and after player contacts),
-  so a head can never shove the ball into the ground or a wall.
-- Two heads pinning the ball get a deterministic lift-out pass.
+- Within each substep, ball-vs-head contacts are resolved iteratively
+  (`ball.contactIterations` passes), and the arena constraints (ground, walls,
+  crossbars, ceiling) are applied inside every pass and again last. Nothing a
+  head does can leave the ball outside the field.
+- If resolving against one head would drive the ball into the other head, the
+  ball is treated as squeezed and popped **upwards** with a deterministic
+  velocity (`ball.squeezePopSpeed`) instead of being pushed through the floor.
+  If two heads trap it against the ceiling, it is popped sideways instead.
+- The speed cap is re-applied after all contacts, including the squeeze pop.
+- Heads cannot overlap: player separation runs iteratively, and when one player
+  is pinned against a wall the other takes the remaining correction (lifting the
+  higher head as a last resort), so pressing into each other never leaves them
+  embedded.
 - A ball that stays slow while not touching the ground (balanced on a crossbar
   or a head) is nudged after `ball.stuck.ticksBeforeNudge` ticks. All nudges are
   deterministic (no randomness), keeping replays reproducible.
+- Safety net: if the ball is somehow found outside the arena it is returned to
+  the field, its speed is clamped, and a warning is appended to `state.warnings`.
+  The shell logs those warnings with `console.warn`. This should never trigger
+  in normal play and is covered by a regression test.
 
 ## Tuning
 
@@ -121,15 +135,17 @@ geometry, and render colours/DPR cap.
 npm test
 ```
 
-Runs the physics and rules suites in Node (24 tests). The same suites run in the
-browser at `/tests/index.html`.
+Runs the physics, rules and collision-regression suites in Node (28 tests). The
+same suites run in the browser at `/tests/index.html`.
 
 Covered: ground/wall/crossbar tunnelling, speed cap, ball pinned between two
-heads, ball balanced on the crossbar, kick impulse, determinism, JSON
-round-trip, long-run sanity, kickoff countdown, clock only running in play,
-goal scoring for both sides, goal pause and kickoff reset, full time with a
-lead, golden goal activation and finish, pause/resume, state immutability, and
-phase serialisation.
+heads, ball squeezed between two pressing/jumping players (must pop up, never
+through the floor), a player landing on the ball, player-vs-player overlap,
+the out-of-arena safety net and its warning, ball balanced on the crossbar, kick
+impulse, determinism, JSON round-trip, long-run sanity, kickoff countdown, clock
+only running in play, goal scoring for both sides, goal pause and kickoff reset,
+full time with a lead, golden goal activation and finish, pause/resume, state
+immutability, and phase serialisation.
 
 ## Debug helpers (dev only)
 
@@ -146,12 +162,16 @@ The hook does not exist without the query flag.
 
 ## Verified so far
 
-- `npm test`: 24/24 passing.
+- `npm test`: 28/28 passing (Node and Chrome).
 - Chrome (desktop, 1300×850 window): menu, start, kickoff "READY"/"GO!" banner,
   movement, jump, kick contacting the ball, goal + score + "GOAL!" banner,
   goal pause and kickoff reset, pause on blur with frozen clock, resume, full
   time end screen with winner, golden goal label and finish, rematch reset.
   No console errors observed during these runs.
+- Chrome squeeze run: both players held toward the centre ball with periodic
+  jumps for 720 ticks. Ball centre stayed at or above the resting floor limit
+  (never below), popped up to y≈289, players never came closer than 68 px
+  (2×radius = 52 px), and no safety-net warning fired.
 - Aspect-ratio letterboxing with the goal pockets fully visible.
 
 Not verified (and not claimed): real iOS Safari and Android Chrome hardware,
@@ -164,3 +184,9 @@ stages), audio (none yet), sustained 144 Hz play on a real device.
   crossbars, move/jump/kick, ball physics with anti-stuck rules, 90 s clock,
   kickoff resets, golden goal, end screen with rematch, pause on focus loss,
   pure physics/rules with Node + browser tests.
+- **Stage 1 bugfix** — ball could be squeezed through the floor when two heads
+  pressed (or one landed) on it. Replaced single-pass collision with iterative
+  head resolution, arena constraints applied last, upward squeeze pop, speed
+  clamp after all contacts, player-vs-player separation, and an out-of-arena
+  safety net with logged warnings. Added `tests/collisions.test.js` (28 tests
+  total).

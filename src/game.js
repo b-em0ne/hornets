@@ -60,21 +60,28 @@ export function advance(state, inputs) {
     case PHASES.MENU:
     case PHASES.PAUSED:
     case PHASES.GAMEOVER:
-      return { ...state, events: [] };
+      return { ...state, events: [], warnings: [] };
 
     case PHASES.KICKOFF: {
       if (state.phaseTicks > 1) {
-        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [] };
+        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [], warnings: [] };
       }
-      return { ...state, tick, phase: PHASES.PLAYING, phaseTicks: 0, events: [{ type: 'go' }] };
+      return {
+        ...state,
+        tick,
+        phase: PHASES.PLAYING,
+        phaseTicks: 0,
+        events: [{ type: 'go' }],
+        warnings: [],
+      };
     }
 
     case PHASES.GOAL: {
       if (state.phaseTicks > 1) {
-        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [] };
+        return { ...state, tick, phaseTicks: state.phaseTicks - 1, events: [], warnings: [] };
       }
       if (state.goldenGoal) {
-        return finish({ ...state, tick }, [{ type: 'end' }]);
+        return finish({ ...state, tick, warnings: [] }, [{ type: 'end' }]);
       }
       return {
         ...kickoffState({ ...state, tick }),

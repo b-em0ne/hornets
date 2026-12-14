@@ -15,8 +15,13 @@ const G = C.field.groundY;
 const GOAL_TOP = G - C.field.goalMouthHeight;
 const DEPTH = C.field.goalDepth;
 const PLAYER_REST_Y = G - C.player.radius;
+const PLAYER_MIN_Y = C.field.ceilingY + C.player.radius;
 const PLAYER_MIN_X = C.player.radius + C.player.wallInset;
 const PLAYER_MAX_X = W - C.player.radius - C.player.wallInset;
+const BALL_MIN_X = -DEPTH + C.ball.radius;
+const BALL_MAX_X = W + DEPTH - C.ball.radius;
+const BALL_MIN_Y = C.field.ceilingY + C.ball.radius;
+const BALL_MAX_Y = G - C.ball.radius;
 
 const EMPTY_INPUT = Object.freeze({ left: false, right: false, jump: false, kick: false });
 
@@ -55,14 +60,74 @@ function cloneBall(ball) {
   return { ...ball, idleTicks: ball.idleTicks || 0 };
 }
 
-function clampPlayerToField(player) {
-  if (player.y > PLAYER_REST_Y) {
-    player.y = PLAYER_REST_Y;
-    if (player.vy > 0) player.vy = 0;
-    player.onGround = true;
+function movePlayerWithinField(player, dx, dy) {
+  const startX = player.x;
+  const startY = player.y;
+  player.x = clamp(player.x + dx, PLAYER_MIN_X, PLAYER_MAX_X);
+  player.y = clamp(player.y + dy, PLAYER_MIN_Y, PLAYER_REST_Y);
+  player.onGround = player.y >= PLAYER_REST_Y - 0.01;
+  if (player.onGround && player.vy > 0) player.vy = 0;
+  return { x: player.x - startX, y: player.y - startY };
+}
+
+function separatePlayers(a, b) {
+  const minDist = C.player.radius * 2;
+  let nx = 1;
+  let ny = 0;
+
+  for (let pass = 0; pass < C.player.separationIterations; pass += 1) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const overlap = minDist - dist;
+    if (overlap <= 0.01) break;
+
+    if (dist > 1e-6) {
+      nx = dx / dist;
+      ny = dy / dist;
+    }
+
+    const half = overlap * 0.5;
+    const movedA = movePlayerWithinField(a, -nx * half, -ny * half);
+    const movedB = movePlayerWithinField(b, nx * half, ny * half);
+
+    // If a player is against a wall, their share of the correction was lost.
+    // Give the remainder to the other player instead of leaving an overlap.
+    let remaining = overlap - ((movedB.x - movedA.x) * nx + (movedB.y - movedA.y) * ny);
+    if (remaining > 0.01) {
+      const extraB = movePlayerWithinField(b, nx * remaining, ny * remaining);
+      remaining -= extraB.x * nx + extraB.y * ny;
+    }
+    if (remaining > 0.01) {
+      const extraA = movePlayerWithinField(a, -nx * remaining, -ny * remaining);
+      remaining -= -(extraA.x * nx + extraA.y * ny);
+    }
+    if (remaining > 0.01) {
+      // Cornered pair: lift the higher head. There is always room upwards.
+      const upper = a.y <= b.y ? a : b;
+      upper.y = Math.max(PLAYER_MIN_Y, upper.y - remaining - 0.5);
+      upper.vy = Math.min(upper.vy, 0);
+      upper.onGround = false;
+    }
   }
-  const x = clamp(player.x, PLAYER_MIN_X, PLAYER_MAX_X);
-  if (x !== player.x) player.x = x;
+
+  // Bleed the approach velocity so pressing together does not keep rebuilding
+  // the penetration every tick.
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist > 1e-6) {
+    nx = dx / dist;
+    ny = dy / dist;
+    const relativeNormal = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    if (relativeNormal < 0) {
+      const impulse = relativeNormal * 0.5;
+      a.vx += impulse * nx;
+      a.vy += impulse * ny;
+      b.vx -= impulse * nx;
+      b.vy -= impulse * ny;
+    }
+  }
 }
 
 function updatePlayer(player, rawInput) {
@@ -111,38 +176,6 @@ function updatePlayer(player, rawInput) {
   }
 
   player.prevInput = input;
-}
-
-function separatePlayers(a, b) {
-  const minDist = C.player.radius * 2;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist >= minDist) return;
-
-  let nx = 1;
-  let ny = 0;
-  if (dist > 1e-6) {
-    nx = dx / dist;
-    ny = dy / dist;
-  }
-
-  const push = (minDist - dist) * 0.5;
-  a.x -= nx * push;
-  a.y -= ny * push;
-  b.x += nx * push;
-  b.y += ny * push;
-  clampPlayerToField(a);
-  clampPlayerToField(b);
-
-  const relativeNormal = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-  if (relativeNormal < 0) {
-    const impulse = relativeNormal * 0.5;
-    a.vx += impulse * nx;
-    a.vy += impulse * ny;
-    b.vx -= impulse * nx;
-    b.vy -= impulse * ny;
-  }
 }
 
 function updateFoot(player) {
@@ -200,7 +233,30 @@ function collideArena(ball, h) {
   return grounded;
 }
 
-function collideBallWithHead(ball, player) {
+function overlapsHead(ball, player, slack = 0.75) {
+  const minDist = C.ball.radius + C.player.radius - slack;
+  const dx = ball.x - player.x;
+  const dy = ball.y - player.y;
+  return dx * dx + dy * dy < minDist * minDist;
+}
+
+// Move the ball sideways out of a head. Used whenever resolving along the
+// head-to-ball normal would push the ball through the floor or ceiling.
+function horizontalEscape(ball, player, dx, minDist) {
+  let side = Math.abs(dx) > 1e-6 ? Math.sign(dx) : player.facing || 1;
+  const vertical = Math.min(Math.abs(ball.y - player.y), minDist - 0.5);
+  const horizontal = Math.sqrt(Math.max(minDist * minDist - vertical * vertical, 0.25)) + 0.01;
+  if (
+    player.x + side * horizontal < BALL_MIN_X ||
+    player.x + side * horizontal > BALL_MAX_X
+  ) {
+    side = -side;
+  }
+  ball.x = clamp(player.x + side * horizontal, BALL_MIN_X, BALL_MAX_X);
+  return side;
+}
+
+function resolveBallHeadContact(ball, player) {
   const minDist = C.ball.radius + C.player.radius;
   const dx = ball.x - player.x;
   const dy = ball.y - player.y;
@@ -214,8 +270,28 @@ function collideBallWithHead(ball, player) {
     ny = dy / dist;
   }
 
-  ball.x = player.x + nx * minDist;
-  ball.y = player.y + ny * minDist;
+  let targetX = player.x + nx * minDist;
+  let targetY = player.y + ny * minDist;
+
+  if (
+    (ny > 0 && targetY > BALL_MAX_Y + 0.01) ||
+    (ny < 0 && targetY < BALL_MIN_Y - 0.01)
+  ) {
+    // The ball is under a head (or over it at the ceiling): a downward/upward
+    // resolution would leave the arena, so escape horizontally instead.
+    nx = horizontalEscape(ball, player, dx, minDist);
+    ny = 0;
+  } else {
+    if (targetX < BALL_MIN_X) {
+      nx = Math.abs(nx);
+      targetX = player.x + nx * minDist;
+    } else if (targetX > BALL_MAX_X) {
+      nx = -Math.abs(nx);
+      targetX = player.x + nx * minDist;
+    }
+    ball.x = targetX;
+    ball.y = targetY;
+  }
 
   const relativeX = ball.vx - player.vx;
   const relativeY = ball.vy - player.vy;
@@ -235,13 +311,13 @@ function collideBallWithHead(ball, player) {
 }
 
 function tryKick(ball, player) {
-  if (!player.foot.active || player.kickConnected) return;
+  if (!player.foot.active || player.kickConnected) return false;
   const k = C.player.kick;
   const reach = C.ball.radius + C.player.footRadius + k.reachBonus;
   const dx = ball.x - player.foot.x;
   const dy = ball.y - player.foot.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist > reach) return;
+  if (dist > reach) return false;
 
   const ox = dist > 1e-6 ? dx / dist : player.facing;
   const oy = dist > 1e-6 ? dy / dist : -0.4;
@@ -255,9 +331,62 @@ function tryKick(ball, player) {
   ball.vy = vy * k.power + player.vy * k.playerVelocityInfluence;
   clampSpeed(ball, C.ball.maxSpeed);
   player.kickConnected = true;
+  return true;
+}
+
+// Two heads with the ball trapped between them have no horizontal way out.
+// Pop the ball above them with upward velocity instead.
+function squeezeEscape(ball, players) {
+  let top = Infinity;
+  for (const player of players) top = Math.min(top, player.y);
+  const clearance = C.ball.radius + C.player.radius + C.ball.squeezeClearance;
+  const targetY = top - clearance;
+
+  if (targetY >= BALL_MIN_Y) {
+    ball.y = targetY;
+    ball.vy = -C.ball.squeezePopSpeed;
+    return;
+  }
+
+  // Squeezed against the ceiling: separate sideways instead.
+  const left = Math.min(...players.map((player) => player.x));
+  const right = Math.max(...players.map((player) => player.x));
+  const leftX = left - clearance;
+  const rightX = right + clearance;
+  if (leftX >= BALL_MIN_X && (ball.x - leftX <= rightX - ball.x || rightX > BALL_MAX_X)) {
+    ball.x = leftX;
+    ball.vx = -Math.abs(ball.vx) - C.ball.squeezePopSpeed;
+  } else if (rightX <= BALL_MAX_X) {
+    ball.x = rightX;
+    ball.vx = Math.abs(ball.vx) + C.ball.squeezePopSpeed;
+  }
+  ball.vy = Math.min(ball.vy, 0);
+}
+
+// Last line of defence: the ball must never be outside the arena. This should
+// not trigger in normal play; if it does, the state records a warning so the
+// shell can log it.
+function enforceArenaSafetyNet(ball, warnings) {
+  const outside =
+    ball.x < BALL_MIN_X - 0.01 ||
+    ball.x > BALL_MAX_X + 0.01 ||
+    ball.y < BALL_MIN_Y - 0.01 ||
+    ball.y > BALL_MAX_Y + 0.01;
+  if (!outside) return;
+
+  const where = `x=${ball.x.toFixed(1)}, y=${ball.y.toFixed(1)}`;
+  ball.x = clamp(ball.x, BALL_MIN_X, BALL_MAX_X);
+  ball.y = clamp(ball.y, BALL_MIN_Y, BALL_MAX_Y);
+  if (ball.x <= BALL_MIN_X && ball.vx < 0) ball.vx = Math.abs(ball.vx);
+  if (ball.x >= BALL_MAX_X && ball.vx > 0) ball.vx = -Math.abs(ball.vx);
+  if (ball.y <= BALL_MIN_Y && ball.vy < 0) ball.vy = Math.abs(ball.vy);
+  if (ball.y >= BALL_MAX_Y && ball.vy > 0) ball.vy = -Math.abs(ball.vy);
+  clampSpeed(ball, C.ball.maxSpeed);
+  warnings.push(`ball escaped the arena at ${where}; returned to play`);
 }
 
 function stepBall(ball, players) {
+  const warnings = [];
   const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
   const steps = clamp(
     Math.ceil((speed * DT) / C.ball.maxSubstepDistance),
@@ -267,7 +396,7 @@ function stepBall(ball, players) {
   const h = DT / steps;
   let grounded = false;
 
-  for (let s = 0; s < steps; s++) {
+  for (let s = 0; s < steps; s += 1) {
     ball.vy += C.ball.gravity * h;
 
     const drag = Math.exp(-C.ball.airDragPerSecond * h);
@@ -278,44 +407,44 @@ function stepBall(ball, players) {
     ball.x += ball.vx * h;
     ball.y += ball.vy * h;
 
-    if (collideArena(ball, h)) grounded = true;
-    for (const player of players) collideBallWithHead(ball, player);
-    for (const player of players) tryKick(ball, player);
-    // A head can shove the ball into the ground or a wall; resolve solids again
-    // so the ball never ends a tick embedded in the arena.
+    // Resolve ball-vs-head and ball-vs-arena contacts iteratively, then clamp
+    // the speed. Arena constraints are integrated in every pass and again last.
+    for (let iteration = 0; iteration < C.ball.contactIterations; iteration += 1) {
+      let touched = false;
+      let pinched = false;
+
+      for (let i = 0; i < players.length; i += 1) {
+        if (!resolveBallHeadContact(ball, players[i])) continue;
+        touched = true;
+        // If resolving against one head pushes the ball into the other head,
+        // the ball is trapped. Sequential resolution would just ping-pong it
+        // between the two, so pop it up now.
+        const other = players[1 - i];
+        if (other && overlapsHead(ball, other)) {
+          squeezeEscape(ball, [players[i], other]);
+          pinched = true;
+          break;
+        }
+      }
+
+      for (const player of players) {
+        if (tryKick(ball, player)) touched = true;
+      }
+      if (collideArena(ball, h)) grounded = true;
+      clampSpeed(ball, C.ball.maxSpeed);
+
+      if (pinched || !touched) break;
+    }
+
+    const trapping = players.filter((player) => overlapsHead(ball, player));
+    if (trapping.length >= 2) squeezeEscape(ball, trapping);
+
+    // Hard constraints last: floor, walls, crossbars and ceiling win.
     if (collideArena(ball, h)) grounded = true;
     clampSpeed(ball, C.ball.maxSpeed);
   }
 
-  // Squeeze escape: if the ball is still inside a head, push it out again.
-  // Two heads pinning the ball resolve by lifting it clear on the final pass.
-  for (let pass = 0; pass < 4; pass++) {
-    let moved = false;
-    for (const player of players) {
-      const minDist = C.ball.radius + C.player.radius;
-      const dx = ball.x - player.x;
-      const dy = ball.y - player.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist >= minDist) continue;
-      const nx = dist > 1e-6 ? dx / dist : 0;
-      const ny = dist > 1e-6 ? dy / dist : -1;
-      ball.x = player.x + nx * minDist;
-      ball.y = player.y + ny * minDist;
-      moved = true;
-    }
-    if (!moved) break;
-  }
-
-  for (const player of players) {
-    const minDist = C.ball.radius + C.player.radius;
-    const dx = ball.x - player.x;
-    const dy = ball.y - player.y;
-    if (dx * dx + dy * dy < (minDist - 0.5) * (minDist - 0.5)) {
-      ball.y = player.y - minDist - 1;
-      ball.vy = Math.min(ball.vy, -C.ball.stuck.nudgeLift);
-      break;
-    }
-  }
+  enforceArenaSafetyNet(ball, warnings);
 
   if (ball.y + C.ball.radius >= G - 2 && Math.abs(ball.vy) < 60) grounded = true;
 
@@ -331,8 +460,10 @@ function stepBall(ball, players) {
     ball.vx += direction * C.ball.stuck.nudgeSpeed;
     ball.vy -= C.ball.stuck.nudgeLift;
     ball.idleTicks = 0;
-    clampSpeed(ball, C.ball.maxSpeed);
   }
+
+  clampSpeed(ball, C.ball.maxSpeed);
+  return warnings;
 }
 
 export function stepPhysics(state, inputs) {
@@ -345,12 +476,12 @@ export function stepPhysics(state, inputs) {
   for (const player of players) updateFoot(player);
 
   const ball = cloneBall(state.ball);
-  stepBall(ball, players);
+  const warnings = stepBall(ball, players);
 
   for (const player of players) {
     if (player.kickTicks > 0) player.kickTicks -= 1;
     if (player.kickCooldown > 0) player.kickCooldown -= 1;
   }
 
-  return { ...state, tick: state.tick + 1, players, ball, events: [] };
+  return { ...state, tick: state.tick + 1, players, ball, warnings, events: [] };
 }

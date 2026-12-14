@@ -85,6 +85,7 @@ const loop = createLoop({
     const inputs = input.read();
     prev = curr;
     curr = advance(curr, inputs);
+    for (const warning of curr.warnings) console.warn(`[hornets] ${warning}`);
     sync();
   },
   onRender(alpha) {

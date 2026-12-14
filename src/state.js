@@ -65,6 +65,7 @@ export function createMatchState(options = {}) {
     players: [createPlayer(0), createPlayer(1)],
     ball: createBall(),
     events: [],
+    warnings: [],
     ...options,
   };
 }
@@ -78,5 +79,6 @@ export function kickoffState(state) {
     players: [createPlayer(0), createPlayer(1)],
     ball: createBall(),
     events: [],
+    warnings: [],
   };
 }
