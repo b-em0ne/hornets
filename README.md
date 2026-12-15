@@ -503,6 +503,10 @@ device.
   `background-mobile-2..10.png`, listed in `src/maps.js`); the chosen `map` id
   is stored in game state and travels in online snapshots/rematches. Desktop
   skips the screen and keeps its single background.
+- **Updated app icons** ? replaced `icon-192.png`, `icon-512.png` and
+  `apple-touch-icon.png` with the new yellow-and-black Hornets Football badge,
+  added `?v=2` to the HTML/manifest icon URLs to bust browser caches and bumped
+  the service worker to `v5.0.32`.
 - **Extra stadiums** ? added five more mobile backgrounds (`background-mobile-6..10.png`:
   street mural, warehouse, beach, underpass and rooftop courts) to the map
   picker in a compact 5x2 grid that still fits landscape phones, and precached
