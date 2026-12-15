@@ -1,5 +1,6 @@
 // Bootstrap: wires canvas, input, rules, loop and overlay together.
 import { CONFIG, TITLE } from './config.js';
+import { createBot } from './bot.js';
 import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
 import { createKeyboardInput } from './input.js';
 import { createLoop } from './loop.js';
@@ -16,10 +17,34 @@ document.getElementById('menu-title').textContent = TITLE;
 let prev = null;
 let curr = createMatch();
 let lastPhase = null;
+let bot = null;
+let lastMode = 'local';
+let lastDifficulty = CONFIG.bot.defaultDifficulty;
+let matchCount = 0;
 
-function startMatch() {
+function startMatch(mode = lastMode, difficulty = lastDifficulty) {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
-  curr = createMatch({ phase: 'kickoff' });
+  lastMode = mode;
+  lastDifficulty = difficulty;
+  matchCount += 1;
+  curr = createMatch({ phase: 'kickoff', mode, botDifficulty: difficulty });
+  bot =
+    mode === 'bot'
+      ? createBot({
+          difficulty,
+          playerIndex: 1,
+          seed: (matchCount * 2654435761) >>> 0,
+        })
+      : null;
+  prev = null;
+  lastPhase = null;
+  input.clear();
+  sync();
+}
+
+function toMenu() {
+  curr = createMatch();
+  bot = null;
   prev = null;
   lastPhase = null;
   input.clear();
@@ -33,9 +58,10 @@ function resume() {
 }
 
 const ui = createUI({
-  onStart: startMatch,
-  onRematch: startMatch,
+  onStart: (mode, difficulty) => startMatch(mode, difficulty),
+  onRematch: () => startMatch(lastMode, lastDifficulty),
   onResume: resume,
+  onMenu: toMenu,
 });
 
 function sync() {
@@ -62,10 +88,37 @@ function autoPause() {
 
 window.addEventListener('keydown', (event) => {
   if (event.repeat) return;
-  if (event.code !== 'Enter' && event.code !== 'Space') return;
+
+  const escape = event.code === 'Escape' || event.key === 'Escape';
+  const confirm =
+    event.code === 'Enter' ||
+    event.code === 'Space' ||
+    event.key === 'Enter' ||
+    event.key === ' ' ||
+    event.key === 'Spacebar';
+
+  if (escape) {
+    if (curr.phase === 'paused') {
+      event.preventDefault();
+      resume();
+    } else {
+      const paused = pauseMatch(curr);
+      if (paused !== curr) {
+        event.preventDefault();
+        curr = paused;
+        prev = curr;
+        sync();
+      }
+    }
+    return;
+  }
+
+  if (!confirm) return;
+  // Let focused buttons handle their own activation.
+  if (event.target instanceof Element && event.target.closest('button')) return;
   if (curr.phase === 'menu' || curr.phase === 'gameover') {
     event.preventDefault();
-    startMatch();
+    startMatch(curr.phase === 'gameover' ? lastMode : 'local', lastDifficulty);
   } else if (curr.phase === 'paused') {
     event.preventDefault();
     resume();
@@ -83,6 +136,9 @@ const loop = createLoop({
   maxStepsPerFrame: CONFIG.loop.maxStepsPerFrame,
   onStep() {
     const inputs = input.read();
+    if (bot && curr.phase !== 'paused' && curr.phase !== 'menu' && curr.phase !== 'gameover') {
+      inputs[1] = bot.input(curr);
+    }
     prev = curr;
     curr = advance(curr, inputs);
     for (const warning of curr.warnings) console.warn(`[hornets] ${warning}`);
@@ -106,6 +162,9 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     tick(count = 1) {
       for (let i = 0; i < count; i += 1) {
         const inputs = input.read();
+        if (bot && curr.phase !== 'paused' && curr.phase !== 'menu' && curr.phase !== 'gameover') {
+          inputs[1] = bot.input(curr);
+        }
         prev = curr;
         curr = advance(curr, inputs);
       }
@@ -116,6 +175,12 @@ if (new URLSearchParams(window.location.search).has('debug')) {
       curr = { ...curr, ball: { ...curr.ball, x, y, vx, vy } };
       prev = curr;
     },
-    start: startMatch,
+    start() {
+      startMatch(lastMode, lastDifficulty);
+    },
+    startBot(difficulty = CONFIG.bot.defaultDifficulty) {
+      if (curr.phase !== 'menu' && curr.phase !== 'gameover') toMenu();
+      startMatch('bot', difficulty);
+    },
   };
 }

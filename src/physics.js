@@ -185,14 +185,33 @@ function updatePlayer(player, rawInput) {
   player.prevInput = input;
 }
 
+// Boot position for a swing amount: 0 is resting flat on the ground under the
+// chin, 1 is fully raised in front of the face at eye level. The leg pivots
+// about the head, so the boot travels on a ~90 degree arc instead of sliding
+// diagonally through the head. Exported so the bot aims at the same place the
+// boot actually passes through.
+export function footPose(x, y, facing, swing) {
+  const k = C.player;
+  const s = clamp(swing, 0, 1);
+  const restR = Math.hypot(k.footRestX, k.footRestY);
+  const kickR = Math.hypot(k.footKickX, k.footKickY);
+  const restA = Math.atan2(k.footRestY, k.footRestX);
+  const kickA = Math.atan2(k.footKickY, k.footKickX);
+  const angle = lerp(restA, kickA, s);
+  const reach = lerp(restR, kickR, s);
+  return {
+    x: x + facing * Math.cos(angle) * reach,
+    y: y + Math.sin(angle) * reach,
+  };
+}
+
 function updateFoot(player) {
   const k = C.player;
   const duration = k.kick.durationTicks;
   const t = player.kickTicks > 0 ? 1 - player.kickTicks / duration : 0;
   const swing = Math.sin(Math.PI * clamp(t, 0, 1));
   player.foot = {
-    x: player.x + player.facing * lerp(k.footRestX, k.footKickX, swing),
-    y: player.y + lerp(k.footRestY, k.footKickY, swing),
+    ...footPose(player.x, player.y, player.facing, swing),
     swing,
     active: player.kickTicks > 0 && swing > k.kick.activeThreshold,
   };
@@ -350,7 +369,14 @@ function squeezeEscape(ball, players) {
   const targetY = top - clearance;
 
   if (targetY >= BALL_MIN_Y) {
+    // The pinch is symmetric: put the ball back between the two heads instead
+    // of where the last sequential resolution left it. Otherwise the head
+    // processed first (always player 0) nudged the ball towards the other
+    // goal, and a kickoff pinch was a free goal for the left side.
+    const count = players.length;
+    ball.x = players.reduce((sum, player) => sum + player.x, 0) / count;
     ball.y = targetY;
+    ball.vx = players.reduce((sum, player) => sum + player.vx, 0) / count;
     ball.vy = -C.ball.squeezePopSpeed;
     return;
   }

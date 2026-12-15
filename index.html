@@ -13,13 +13,29 @@
     <div id="ui">
       <section id="screen-menu" class="screen" aria-labelledby="menu-title">
         <div class="card">
-          <p class="eyebrow">2 players &middot; one keyboard</p>
+          <p class="eyebrow">1v1 head soccer</p>
           <h1 id="menu-title">Hornets</h1>
           <p class="lede">
             Score more goals than your rival. If the score is level after 90 seconds,
             the next goal wins.
           </p>
-          <button id="btn-start" class="btn btn-primary" type="button">Start match</button>
+
+          <div class="difficulty" role="group" aria-label="Bot difficulty">
+            <span class="difficulty-label">Bot difficulty</span>
+            <button class="chip" type="button" data-difficulty="easy" aria-pressed="false">Easy</button>
+            <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Medium</button>
+            <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-bot" class="btn btn-primary" type="button">Vs Bot</button>
+            <button id="btn-start" class="btn" type="button">
+              2 Players <span class="hint">Enter</span>
+            </button>
+          </div>
+
+          <p class="menu-note">Vs Bot: you are Player 1. The bot uses the same physics and controls.</p>
+
           <div class="controls">
             <div class="controls-col">
               <h2>Player 1</h2>
@@ -36,8 +52,13 @@
       <section id="screen-pause" class="screen" hidden aria-labelledby="pause-title">
         <div class="card card-small">
           <h2 id="pause-title">Paused</h2>
-          <p class="lede">The match pauses when the window loses focus.</p>
-          <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+          <p class="lede">Esc toggles pause. The match also pauses when the window loses focus.</p>
+          <div class="button-row">
+            <button id="btn-resume" class="btn btn-primary" type="button">
+              Resume <span class="hint">Esc</span>
+            </button>
+            <button id="btn-pause-menu" class="btn" type="button">Main menu</button>
+          </div>
         </div>
       </section>
 
@@ -46,9 +67,12 @@
           <p class="eyebrow" id="end-note">Full time</p>
           <h2 id="end-title">Player 1 wins</h2>
           <p class="score-line" id="end-score">0 &ndash; 0</p>
-          <button id="btn-rematch" class="btn btn-primary" type="button">
-            Rematch <span class="hint">Enter</span>
-          </button>
+          <div class="button-row">
+            <button id="btn-rematch" class="btn btn-primary" type="button">
+              Rematch <span class="hint">Enter</span>
+            </button>
+            <button id="btn-end-menu" class="btn" type="button">Main menu</button>
+          </div>
         </div>
       </section>
 

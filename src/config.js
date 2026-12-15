@@ -28,7 +28,7 @@ export const CONFIG = {
   },
 
   player: {
-    radius: 34,
+    radius: 38,
     kickoffInset: 300,
     moveSpeed: 360,
     groundAccel: 3800,
@@ -41,10 +41,15 @@ export const CONFIG = {
     wallInset: 4,
     separationIterations: 6,
     footRadius: 13,
-    footRestX: 24,
-    footRestY: 22,
-    footKickX: 44,
-    footKickY: -4,
+    footHalfWidth: 23,
+    footHalfHeight: 10,
+    // Rest: tucked under the head with the sole on the ground. Kick: swung up
+    // in front of the face, the boot standing upright at eye level (a ~90
+    // degree sweep; the leg pivots about the head, see footPose in physics.js).
+    footRestX: 4,
+    footRestY: 28,
+    footKickX: 46,
+    footKickY: -17,
     kick: {
       durationTicks: 14,
       cooldownTicks: 8,
@@ -59,19 +64,19 @@ export const CONFIG = {
   ball: {
     radius: 18,
     gravity: 1900,
-    airDragPerSecond: 0.32,
+    airDragPerSecond: 0.26,
     maxSpeed: 1600,
     maxSubstepDistance: 7,
     maxSubsteps: 20,
     contactIterations: 4,
     squeezePopSpeed: 520,
     squeezeClearance: 2,
-    groundBounce: 0.56,
-    groundFrictionPerSecond: 1.6,
-    wallBounce: 0.72,
-    ceilingBounce: 0.45,
-    barBounce: 0.8,
-    playerBounce: 0.52,
+    groundBounce: 0.7,
+    groundFrictionPerSecond: 1.2,
+    wallBounce: 0.78,
+    ceilingBounce: 0.5,
+    barBounce: 0.84,
+    playerBounce: 0.62,
     restSpeed: 34,
     stuck: {
       speedThreshold: 36,
@@ -87,6 +92,58 @@ export const CONFIG = {
     goalPauseSeconds: 1.8,
     goldenGoal: true,
     kickoffBallHeight: 150,
+  },
+
+  // Bot presets. A bot only ever produces { left, right, jump, kick }, exactly
+  // like a keyboard; these numbers tune how quickly and how well it decides.
+  // `replanTicks` (6 = 10 times a second) is how often it re-decides. Keep it
+  // the same across difficulties: tying it to `reactionTicks` made similar
+  // delays behave wildly differently.
+  bot: {
+    defaultDifficulty: 'medium',
+    seedSalt: 0x9e3779b9,
+    replanTicks: 6,
+    difficulties: {
+      easy: {
+        reactionTicks: 46,
+        predictionSeconds: 0,
+        mistakeChance: 0.35,
+        idleChance: 0.55,
+        mistakeRange: 110,
+        deadzone: 36,
+        standOff: 1.3,
+        jumpChance: 0.05,
+        blockChance: 0,
+        kickChance: 0.18,
+        kickRange: 0.6,
+      },
+      medium: {
+        reactionTicks: 18,
+        predictionSeconds: 0.13,
+        mistakeChance: 0.14,
+        idleChance: 0.16,
+        mistakeRange: 80,
+        deadzone: 7,
+        standOff: 0.7,
+        jumpChance: 0.35,
+        blockChance: 0.7,
+        kickChance: 0.85,
+        kickRange: 0.92,
+      },
+      hard: {
+        reactionTicks: 15,
+        predictionSeconds: 0.16,
+        mistakeChance: 0.03,
+        idleChance: 0.05,
+        mistakeRange: 35,
+        deadzone: 3,
+        standOff: 0.62,
+        jumpChance: 0.5,
+        blockChance: 1,
+        kickChance: 0.95,
+        kickRange: 1,
+      },
+    },
   },
 
   render: {

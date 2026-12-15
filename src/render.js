@@ -187,15 +187,6 @@ export function createRenderer(canvas) {
     const r = C.player.radius;
     drawShadow(player.x, player.y, r, G - r - player.y);
 
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    ctx.arc(player.foot.x, player.foot.y, C.player.footRadius + 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(player.foot.x, player.foot.y, C.player.footRadius, 0, Math.PI * 2);
-    ctx.fill();
-
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
@@ -203,6 +194,35 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = dark;
     ctx.lineWidth = 4;
     ctx.stroke();
+
+    // The shoe is drawn after the head so the kick is visible in front of the
+    // face at eye level instead of disappearing behind the head. It lies flat
+    // at rest and stands up as it swings, so the kick reads as a raised boot.
+    const footTilt = -player.facing * (player.foot.swing || 0) * (Math.PI / 2);
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(
+      player.foot.x,
+      player.foot.y,
+      C.player.footHalfWidth + 3,
+      C.player.footHalfHeight + 3,
+      footTilt,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(
+      player.foot.x,
+      player.foot.y,
+      C.player.footHalfWidth,
+      C.player.footHalfHeight,
+      footTilt,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
 
     const eyeShift = player.facing * 4;
     const eyeY = player.y - 7;
@@ -239,7 +259,7 @@ export function createRenderer(canvas) {
     ctx.font = `600 11px ${FONT}`;
     ctx.fillStyle = 'rgba(234, 242, 251, 0.55)';
     ctx.fillText('P1', W / 2 - 96, py + 24);
-    ctx.fillText('P2', W / 2 + 96, py + 24);
+    ctx.fillText(state.mode === 'bot' ? 'BOT' : 'P2', W / 2 + 96, py + 24);
     ctx.fillText('TIME', W / 2, py + 24);
 
     ctx.font = `800 40px ${FONT}`;

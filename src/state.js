@@ -62,6 +62,8 @@ export function createMatchState(options = {}) {
     score: [0, 0],
     lastScorer: null,
     winner: null,
+    mode: 'local',
+    botDifficulty: null,
     players: [createPlayer(0), createPlayer(1)],
     ball: createBall(),
     events: [],
