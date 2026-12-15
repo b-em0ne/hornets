@@ -115,7 +115,7 @@ export const CONFIG = {
     kickoffSeconds: 1.2,
     goalPauseSeconds: 1.8,
     goldenGoal: true,
-    kickoffBallHeight: 150,
+    kickoffBallHeight: 300,
   },
 
   online: {
