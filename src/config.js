@@ -3,6 +3,23 @@
 
 export const TITLE = 'Hornets';
 
+// Mobile profile: larger player/shoe on touch devices, desktop keeps its own
+// exact tuning. main.js reloads when the saved layout changes, so modules are
+// evaluated once with the right profile.
+const MOBILE_PROFILE = (() => {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    const stored = localStorage.getItem('hornets.device');
+    if (stored === 'mobile') return true;
+    if (stored === 'desktop') return false;
+  } catch {
+    // Private mode: fall back to touch detection.
+  }
+  const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  const coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+  return touch || coarse;
+})();
+
 export const CONFIG = {
   loop: {
     ticksPerSecond: 60,
@@ -28,7 +45,7 @@ export const CONFIG = {
   },
 
   player: {
-    radius: 48,
+    radius: MOBILE_PROFILE ? 56 : 48,
     kickoffInset: 300,
     moveSpeed: 360,
     groundAccel: 3800,
@@ -40,7 +57,7 @@ export const CONFIG = {
     jumpReleaseCut: 0.55,
     wallInset: 4,
     separationIterations: 6,
-    footRadius: 18,
+    footRadius: MOBILE_PROFILE ? 22 : 18,
     footHalfWidth: 23,
     footHalfHeight: 10,
     // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
@@ -50,11 +67,11 @@ export const CONFIG = {
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 8,
-    shoeOffsetY: 42,
+    shoeOffsetY: MOBILE_PROFILE ? 50 : 42,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
-    shoeArtScale: 1.75,
+    shoeArtScale: MOBILE_PROFILE ? 1.96 : 1.75,
     // Swing amount above which the raised shoe is drawn in front of the face.
     shoeFrontSwing: 0.8,
     kick: {

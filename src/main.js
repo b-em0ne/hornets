@@ -94,12 +94,20 @@ let rematchVotes = { host: false, guest: false };
 const portraitQuery = window.matchMedia ? window.matchMedia('(orientation: portrait)') : null;
 
 function chooseDevice(value) {
-  device = value === 'mobile' ? 'mobile' : 'desktop';
+  const next = value === 'mobile' ? 'mobile' : 'desktop';
+  const activeProfile = document.body.dataset.device === 'mobile' ? 'mobile' : 'desktop';
   try {
-    localStorage.setItem(STORAGE_KEY, device);
+    localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // Private mode: the choice simply is not remembered.
   }
+  // Desktop and mobile have separate physics/art tuning; reload so modules are
+  // re-evaluated with the selected profile.
+  if (next !== activeProfile) {
+    window.location.reload();
+    return;
+  }
+  device = next;
   deviceScreen = false;
   document.body.dataset.device = device;
   ui.setDevice(device);

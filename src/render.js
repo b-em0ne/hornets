@@ -14,7 +14,7 @@ const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const HEAD_ART_SIZE = 96;
-const MOBILE_HEAD_ART_SIZE = 112;
+const MOBILE_HEAD_ART_SIZE = 128;
 const SHOE_REST_TILT = 0.12;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
@@ -26,7 +26,7 @@ const MOBILE_BG_H = 780;
 const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
 const MOBILE_GOAL_TOP_Y = 393;
-const MOBILE_GROUND_Y = 620;
+const MOBILE_GROUND_Y = 590;
 // background.png (2944x1440): painted front posts/crossbar/ground pixels.
 const DESKTOP_BG_W = 2944;
 const DESKTOP_BG_H = 1440;
