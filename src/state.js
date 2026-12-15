@@ -90,17 +90,19 @@ export function createMatchState(options = {}) {
 }
 
 export function kickoffState(state) {
+  const augments = resetAugments(state.augments);
   return {
     ...state,
     phase: PHASES.KICKOFF,
     resumePhase: null,
     lastScorer: null,
+    barrierLayout: pickBarrierLayout(augments.rng, state.barrierLayout),
     players: [
       createPlayer(0, state.players?.[0]?.head || DEFAULT_HEAD_ID),
       createPlayer(1, state.players?.[1]?.head || DEFAULT_HEAD_ID),
     ],
     ball: createBall(),
-    augments: resetAugments(state.augments),
+    augments,
     events: [],
     warnings: [],
   };

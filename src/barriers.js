@@ -150,14 +150,16 @@ export function getBarrierRects(id) {
   return getBarrierLayout(id)?.barriers || [];
 }
 
-export function pickBarrierLayout(seed) {
+export function pickBarrierLayout(seed, excludeId = null) {
   let a = (seed + 0x6d2b79f5) >>> 0;
   let t = a;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   const roll = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   const list = ordered.length ? ordered : FALLBACK_LAYOUTS;
-  return list[Math.floor(roll * list.length) % list.length].id;
+  const candidates = excludeId ? list.filter((layout) => layout.id !== excludeId) : list;
+  const pool = candidates.length ? candidates : list;
+  return pool[Math.floor(roll * pool.length) % pool.length].id;
 }
 
 export function circleHitsBarrier(x, y, radius, rect, margin = 0) {

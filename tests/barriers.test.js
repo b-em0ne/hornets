@@ -7,7 +7,7 @@ import {
   pickBarrierLayout,
   validateBarrierLayout,
 } from '../src/barriers.js';
-import { advance, createMatch } from '../src/game.js';
+import { advance, createMatch, TIMING } from '../src/game.js';
 import { stepPhysics } from '../src/physics.js';
 import { test, assert, assertClose, assertEqual } from './harness.js';
 
@@ -62,6 +62,39 @@ test('layout choice is seeded and reproducible, all three layouts exist', () => 
   const stateB = createMatch({ phase: 'playing', seed: 99 });
   assertEqual(stateA.barrierLayout, stateB.barrierLayout);
   assertEqual(createMatch({ phase: 'playing' }).barrierLayout, 'none');
+});
+
+test('barrier layout changes after every goal and stays deterministic', () => {
+  function scoreGoal(state) {
+    const next = {
+      ...state,
+      ball: { ...state.ball, x: CONFIG.world.width + 1, y: 600, vx: 0, vy: 0 },
+    };
+    let after = advance(next, IDLE_INPUTS);
+    for (let i = 0; i < TIMING.goalPauseTicks; i += 1) after = advance(after, IDLE_INPUTS);
+    return after;
+  }
+
+  const start = createMatch({ phase: 'playing', seed: 123, barrierLayout: 'barrier1' });
+  const first = scoreGoal(start);
+  assertEqual(first.phase, 'kickoff', 'kickoff after goal');
+  assert(first.barrierLayout !== start.barrierLayout, 'barrier layout did not change');
+  const second = scoreGoal({ ...first, phase: 'playing' });
+  assert(second.barrierLayout !== first.barrierLayout, 'barrier layout repeated after goal');
+
+  const again = scoreGoal(start);
+  assertEqual(first.barrierLayout, again.barrierLayout, 'goal layout not deterministic');
+  assertEqual(second.barrierLayout, scoreGoal({ ...first, phase: 'playing' }).barrierLayout);
+
+  // Across a long match, repeated goals reach every layout.
+  const seen = new Set([start.barrierLayout, first.barrierLayout]);
+  let current = second;
+  for (let i = 0; i < 20; i += 1) {
+    seen.add(current.barrierLayout);
+    current = scoreGoal({ ...current, phase: 'playing' });
+  }
+  seen.add(current.barrierLayout);
+  assertEqual(seen.size, 3, 'all barrier layouts should appear after goals');
 });
 
 test('ball bounces off a barrier while players ignore barriers', () => {

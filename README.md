@@ -557,7 +557,9 @@ device.
 - **Ball-only barriers** ? `assets/barriers/barriers.json` defines `none`,
   `barrier1` (center platform) and `barrier2` (symmetric twin platforms).
   Seeded layout id is stored in `state.barrierLayout` and sent in online
-  snapshots. Barriers collide with the ball only (no player code); validation
+  snapshots. After every goal the next kickoff picks a different random layout
+  (seeded from the match RNG, so both online clients see the same field).
+  Barriers collide with the ball only (no player code); validation
   derives the reach-safe bottom from jumpSpeed/gravity/head radius +
   `barrierReachMargin: 40`, checks ceiling/side/gap/symmetry rules and warns on
   JSON violations. Pickups avoid barrier interiors; barriers draw in front of
