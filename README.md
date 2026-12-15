@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.18`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.19`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
