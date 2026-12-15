@@ -475,14 +475,14 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** — SW cache `v5.0.8`. Mobile uses the
+- **Stage 5 mobile/desktop art** — SW cache `v5.0.9`. Mobile uses the
   1688×780 `assets/background-mobile.png` (painted posts x=319/1367,
-  crossbar y=393, ground line mapped to y=620) with larger shoes
-  (`shoeArtScale` 1.65, centered under the head at `shoeOffsetX` 4 /
-  `shoeOffsetY` 40 for a clean kick arc) and a shorter 54px touch bar.
+  crossbar y=393, ground line mapped to y=620) and a shorter 54px touch bar.
   Desktop uses the updated 2944×1440 `assets/background.png` (painted posts
-  x=233/2714, crossbar y=849, ground line lowered to y=1380 into foreground
-  grass) drawn in screen space with contain/cover mapping; gameplay is mapped
-  onto its goal geometry with round sprites. Sizes: ball radius 20, head art
-  108, player hitbox radius 52, hard bot standOff 0.55, player collision
-  velocity clamped to move speed.
+  x=233/2714, crossbar y=849, ground line at y=1360) drawn in screen space
+  with contain/cover mapping and gameplay mapped onto its goal geometry.
+  Shoes are drawn in front of the lower face, centered under it
+  (`shoeOffsetX` 8 / `shoeOffsetY` 40, `shoeArtScale` 1.75, slight rest tilt)
+  and swing up to the kick point. Sizes: ball radius 20, head art 96, player
+  hitbox radius 48; hard bot standOff 0.55; player collision velocity is
+  clamped to move speed.

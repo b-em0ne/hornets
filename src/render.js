@@ -13,7 +13,8 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 108;
+const HEAD_ART_SIZE = 96;
+const SHOE_REST_TILT = 0.12;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
 // The ground line is lowered into the foreground grass (620 vs painted base
@@ -31,9 +32,9 @@ const DESKTOP_BG_H = 1440;
 const DESKTOP_GOAL_LEFT_X = 233;
 const DESKTOP_GOAL_RIGHT_X = 2714;
 const DESKTOP_GOAL_TOP_Y = 849;
-// Ground line lowered into the foreground grass (like mobile) so the goal
-// mouth reads larger and matches the painted perspective.
-const DESKTOP_GROUND_Y = 1380;
+// Ground line slightly below the painted base, between the goal foot and the
+// foreground grass so characters do not sit too low.
+const DESKTOP_GROUND_Y = 1360;
 const ART_SOURCES = {
   background: './assets/background.png',
   backgroundMobile: './assets/background-mobile.png',
@@ -352,7 +353,7 @@ export function createRenderer(canvas, heads = []) {
     return {
       x: player.x + player.facing * Math.cos(angle) * reach,
       y: player.y + Math.sin(angle) * reach,
-      tilt: -player.facing * s * (Math.PI / 2),
+      tilt: player.facing * ((1 - s) * SHOE_REST_TILT - s * (Math.PI / 2)),
     };
   }
 
@@ -439,13 +440,10 @@ export function createRenderer(canvas, heads = []) {
     const r = C.player.radius;
     drawShadow(player.x, player.y, r, G - r - player.y);
 
-    // Idle/walking/jumping: shoe then head, so the shoe sits behind the face.
-    // Kicking: once the boot is raised, draw it after the head so its sole is
-    // in front of the face, exactly like the old kick pose.
-    const inFront = (player.foot.swing || 0) > C.player.shoeFrontSwing;
-    if (!inFront) drawShoe(player, color, dark, shoeImage);
+    // Head then shoe: the boot sits visibly under the chin/beard like the
+    // reference art, and swings up in front of the face on a kick.
     drawHead(player, color, dark, head);
-    if (inFront) drawShoe(player, color, dark, shoeImage);
+    drawShoe(player, color, dark, shoeImage);
   }
 
   function drawHud(state) {
