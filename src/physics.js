@@ -22,6 +22,11 @@ const PLAYER_REST_Y = G - C.player.radius;
 const PLAYER_MIN_Y = C.field.ceilingY + C.player.radius;
 const PLAYER_MIN_X = C.player.radius + C.player.wallInset;
 const PLAYER_MAX_X = W - C.player.radius - C.player.wallInset;
+// Players can step through the goal mouth into the net while their head is
+// below the crossbar; inside the pocket they stay below the bar.
+const PLAYER_POCKET_MIN_X = -DEPTH + C.player.radius + C.player.wallInset;
+const PLAYER_POCKET_MAX_X = W + DEPTH - C.player.radius - C.player.wallInset;
+const PLAYER_GOAL_CLEAR_Y = GOAL_TOP + C.player.radius;
 const BALL_MIN_X = -DEPTH + C.ball.radius;
 const BALL_MAX_X = W + DEPTH - C.ball.radius;
 const BALL_MIN_Y = C.field.ceilingY + C.ball.radius;
@@ -64,11 +69,34 @@ function cloneBall(ball) {
   return { ...ball, idleTicks: ball.idleTicks || 0 };
 }
 
+// Clamp a player to the field, or to the goal pocket when they are under the
+// crossbar (or already inside it). Inside the pocket the crossbar acts as a
+// ceiling so a jumping head cannot pop out through the top of the net.
+function applyPlayerBounds(player, wasInPocket) {
+  if (wasInPocket && player.y < PLAYER_GOAL_CLEAR_Y) {
+    player.y = PLAYER_GOAL_CLEAR_Y;
+    if (player.vy < 0) player.vy = 0;
+    player.onGround = false;
+  }
+  const canUsePocket = wasInPocket || player.y >= PLAYER_GOAL_CLEAR_Y;
+  const minX = canUsePocket ? PLAYER_POCKET_MIN_X : PLAYER_MIN_X;
+  const maxX = canUsePocket ? PLAYER_POCKET_MAX_X : PLAYER_MAX_X;
+  if (player.x < minX) {
+    player.x = minX;
+    if (player.vx < 0) player.vx = 0;
+  } else if (player.x > maxX) {
+    player.x = maxX;
+    if (player.vx > 0) player.vx = 0;
+  }
+}
+
 function movePlayerWithinField(player, dx, dy) {
   const startX = player.x;
   const startY = player.y;
-  player.x = clamp(player.x + dx, PLAYER_MIN_X, PLAYER_MAX_X);
+  const wasInPocket = startX < PLAYER_MIN_X || startX > PLAYER_MAX_X;
+  player.x += dx;
   player.y = clamp(player.y + dy, PLAYER_MIN_Y, PLAYER_REST_Y);
+  applyPlayerBounds(player, wasInPocket);
   player.onGround = player.y >= PLAYER_REST_Y - 0.01;
   if (player.onGround && player.vy > 0) player.vy = 0;
   return { x: player.x - startX, y: player.y - startY };
@@ -107,9 +135,12 @@ function separatePlayers(a, b) {
       remaining -= -(extraA.x * nx + extraA.y * ny);
     }
     if (remaining > 0.01) {
-      // Cornered pair: lift the higher head. There is always room upwards.
+      // Cornered pair: lift the higher head. There is always room upwards
+      // except under the crossbar when a head is already inside the net.
       const upper = a.y <= b.y ? a : b;
-      upper.y = Math.max(PLAYER_MIN_Y, upper.y - remaining - 0.5);
+      const inPocket = upper.x < PLAYER_MIN_X || upper.x > PLAYER_MAX_X;
+      const minY = inPocket ? PLAYER_GOAL_CLEAR_Y : PLAYER_MIN_Y;
+      upper.y = Math.max(minY, upper.y - remaining - 0.5);
       upper.vy = Math.min(upper.vy, 0);
       upper.onGround = false;
     }
@@ -169,6 +200,8 @@ function updatePlayer(player, rawInput) {
     player.kickConnected = false;
   }
 
+  const startX = player.x;
+  const wasInPocket = startX < PLAYER_MIN_X || startX > PLAYER_MAX_X;
   player.vy = Math.min(player.vy + k.gravity * DT, k.maxFallSpeed);
   player.x += player.vx * DT;
   player.y += player.vy * DT;
@@ -181,12 +214,9 @@ function updatePlayer(player, rawInput) {
     player.onGround = false;
   }
 
-  if (player.x < PLAYER_MIN_X) {
-    player.x = PLAYER_MIN_X;
-    player.vx = Math.max(0, player.vx);
-  } else if (player.x > PLAYER_MAX_X) {
-    player.x = PLAYER_MAX_X;
-    player.vx = Math.min(0, player.vx);
+  applyPlayerBounds(player, wasInPocket);
+  if ((player.x < PLAYER_MIN_X || player.x > PLAYER_MAX_X) && player.y >= PLAYER_GOAL_CLEAR_Y) {
+    player.onGround = player.y >= PLAYER_REST_Y - 0.01;
   }
 
   player.prevInput = input;

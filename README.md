@@ -209,6 +209,8 @@ centre. No rule in `physics.js` is bot-specific.
 - 90 seconds per match, timed at 60 Hz.
 - Goals are carved into the side walls; the ball must fully cross the goal line
   below the crossbar.
+- Heads can follow the ball into the goal net while below the crossbar, but the
+  goal line blocks them above the bar and the crossbar caps jumps inside the net.
 - A goal pauses play for 1.8 s, then a kickoff resets the ball and both players
   while keeping the score and clock.
 - If the score is level at 0:00, the match continues as **golden goal**: the next
@@ -567,3 +569,10 @@ device.
   `barrierReachMargin: 40`, checks ceiling/side/gap/symmetry rules and warns on
   JSON violations. Pickups avoid barrier interiors; barriers draw in front of
   the background and behind players. Added `tests/barriers.test.js` (62 total).
+
+- **Cartoon UI + goal-net heads** - overlay cards, buttons, chips, touch
+  controls, menu pills and the canvas scoreboard/banners redesigned in a chunky
+  outlined cartoon style (cream faces, thick ink borders, hard shadows, rounded
+  display font). Players can now walk into either goal net while below the
+  crossbar; `tests/movement.test.js` covers entering the net, the bar blocking
+  high heads, and staying under the crossbar inside the net (65 tests pass).

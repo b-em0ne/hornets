@@ -15,7 +15,10 @@ const GOAL_TOP = G - C.field.goalMouthHeight;
 const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const FONT = '"Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+const UI_INK = '#17212b';
+const UI_CREAM = '#fff8e8';
+const UI_YELLOW = '#ffd23f';
 const HEAD_ART_SIZE = 96;
 const MOBILE_HEAD_ART_SIZE = 128;
 const SHOE_REST_TILT = 0.12;
@@ -567,70 +570,126 @@ export function createRenderer(canvas, heads = []) {
     if (injuredTicks > 0) drawEffectTimer(player, injuredTicks);
   }
 
+  function outlinedText(text, x, y, fill, stroke = UI_INK, lineWidth = 8) {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = stroke;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, x, y);
+  }
+
   function drawHud(state) {
-    const panelW = 340;
-    const panelH = 92;
+    ctx.save();
+    const panelW = 356;
+    const panelH = 96;
     const px = W / 2 - panelW / 2;
     const py = Math.max(0, view.worldTop) + 18;
+    const leftX = px + 58;
+    const rightX = px + panelW - 58;
+    const badgeY = py + 55;
 
-    ctx.fillStyle = COL.hudPanel;
-    ctx.strokeStyle = COL.hudEdge;
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, px, py, panelW, panelH, 16);
+    // Cartoon panel: chunky dark outline, cream face and a hard drop shadow.
+    ctx.fillStyle = 'rgba(10, 18, 27, 0.45)';
+    roundRect(ctx, px, py + 6, panelW, panelH, 22);
+    ctx.fill();
+    ctx.fillStyle = UI_CREAM;
+    ctx.strokeStyle = UI_INK;
+    ctx.lineWidth = 4;
+    roundRect(ctx, px, py, panelW, panelH, 22);
     ctx.fill();
     ctx.stroke();
 
+    // Team labels.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = COL.hud;
+    ctx.font = `800 12px ${FONT}`;
+    ctx.fillStyle = UI_INK;
+    ctx.fillText('P1', leftX, py + 20);
+    ctx.fillText(state.mode === 'bot' ? 'BOT' : 'P2', rightX, py + 20);
+    ctx.fillText('TIME', W / 2, py + 20);
 
-    ctx.font = `600 11px ${FONT}`;
-    ctx.fillStyle = 'rgba(234, 242, 251, 0.55)';
-    ctx.fillText('P1', W / 2 - 96, py + 24);
-    ctx.fillText(state.mode === 'bot' ? 'BOT' : 'P2', W / 2 + 96, py + 24);
-    ctx.fillText('TIME', W / 2, py + 24);
+    // Score badges.
+    const badges = [
+      [leftX, COL.p1, state.score[0]],
+      [rightX, COL.p2, state.score[1]],
+    ];
+    for (const [cx, color, score] of badges) {
+      ctx.fillStyle = 'rgba(10, 18, 27, 0.28)';
+      ctx.beginPath();
+      ctx.arc(cx, badgeY + 3, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = UI_INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, badgeY, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 7, badgeY - 10, 10, 5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.font = `800 40px ${FONT}`;
-    ctx.fillStyle = COL.p1;
-    ctx.fillText(String(state.score[0]), W / 2 - 96, py + 70);
-    ctx.fillStyle = COL.p2;
-    ctx.fillText(String(state.score[1]), W / 2 + 96, py + 70);
+      const text = String(score);
+      ctx.font = `800 ${text.length > 1 ? 25 : 31}px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      outlinedText(text, cx, badgeY + 1, '#ffffff', UI_INK, 6);
+    }
 
-    ctx.font = `700 30px ${FONT}`;
-    ctx.fillStyle = state.goldenGoal ? COL.gold : COL.hud;
-    ctx.fillText(formatClock(state.clockTicks), W / 2, py + 66);
+    // Dark clock pill in the middle.
+    const clockW = 112;
+    const clockH = 52;
+    const clockX = W / 2 - clockW / 2;
+    const clockY = py + 29;
+    ctx.fillStyle = 'rgba(10, 18, 27, 0.3)';
+    roundRect(ctx, clockX, clockY + 3, clockW, clockH, 17);
+    ctx.fill();
+    ctx.fillStyle = UI_INK;
+    ctx.strokeStyle = state.goldenGoal ? UI_YELLOW : UI_INK;
+    ctx.lineWidth = 4;
+    roundRect(ctx, clockX, clockY, clockW, clockH, 17);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `800 30px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = state.goldenGoal ? UI_YELLOW : '#ffffff';
+    ctx.fillText(formatClock(state.clockTicks), W / 2, clockY + clockH / 2 + 1);
+    ctx.restore();
   }
 
   function drawBanner(state) {
+    ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
 
     if (state.phase === 'kickoff') {
       const text = state.phaseTicks > 24 ? 'READY' : 'GO!';
-      ctx.font = `800 66px ${FONT}`;
-      ctx.fillStyle = 'rgba(234, 242, 251, 0.9)';
-      ctx.fillText(text, W / 2, 300);
+      ctx.font = `800 68px ${FONT}`;
+      ctx.fillStyle = 'rgba(10, 18, 27, 0.35)';
+      ctx.fillText(text, W / 2, 306);
+      outlinedText(text, W / 2, 300, text === 'GO!' ? UI_YELLOW : UI_CREAM, UI_INK, 12);
     }
 
     if (state.phase === 'goal') {
       const color = state.lastScorer === 0 ? COL.p1 : COL.p2;
-      ctx.save();
-      ctx.font = `800 82px ${FONT}`;
-      ctx.fillStyle = color;
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 18;
-      ctx.fillText('GOAL!', W / 2, 300);
-      ctx.restore();
+      ctx.font = `800 92px ${FONT}`;
+      ctx.fillStyle = 'rgba(10, 18, 27, 0.35)';
+      ctx.fillText('GOAL!', W / 2, 308);
+      outlinedText('GOAL!', W / 2, 300, color, UI_INK, 14);
     }
 
     if (state.phase === 'playing' && state.goldenGoal) {
       const pulse = 0.72 + Math.sin(state.tick * 0.12) * 0.2;
-      ctx.font = `800 26px ${FONT}`;
-      ctx.fillStyle = COL.gold;
       ctx.globalAlpha = pulse;
-      ctx.fillText('GOLDEN GOAL', W / 2, Math.max(0, view.worldTop) + 150);
+      ctx.font = `800 28px ${FONT}`;
+      outlinedText('GOLDEN GOAL', W / 2, Math.max(0, view.worldTop) + 152, UI_YELLOW, UI_INK, 8);
       ctx.globalAlpha = 1;
     }
+    ctx.restore();
   }
 
   function entityY(y, radius) {

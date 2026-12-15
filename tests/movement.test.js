@@ -114,6 +114,73 @@ test('releasing jump gives a shorter hop than holding it', () => {
   assertClose(hold.apex, G - PR - 173, 6, 'held jump height changed unexpectedly');
 });
 
+test('grounded heads can enter the goal net on both sides', () => {
+  const W = C.world.width;
+  const DEPTH = C.field.goalDepth;
+  const R = C.player.radius;
+  const INSET = C.player.wallInset;
+
+  let state = playing(R + INSET + 20, 900);
+  state = { ...state, ball: { ...state.ball, x: 640, y: 100, vx: 0, vy: 0 } };
+  for (let i = 0; i < 120; i += 1) {
+    state = stepPhysics(state, [{ ...IDLE, left: true }, { ...IDLE }]);
+  }
+  assert(state.players[0].x < 0, `left head should enter the net, x=${state.players[0].x}`);
+  assert(
+    state.players[0].x >= -DEPTH + R + INSET - 0.5,
+    `left head escaped the back of the net, x=${state.players[0].x}`,
+  );
+
+  state = playing(300, W - R - INSET - 20);
+  state = { ...state, ball: { ...state.ball, x: 640, y: 100, vx: 0, vy: 0 } };
+  for (let i = 0; i < 120; i += 1) {
+    state = stepPhysics(state, [{ ...IDLE }, { ...IDLE, right: true }]);
+  }
+  assert(state.players[1].x > W, `right head should enter the net, x=${state.players[1].x}`);
+  assert(
+    state.players[1].x <= W + DEPTH - R - INSET + 0.5,
+    `right head escaped the back of the net, x=${state.players[1].x}`,
+  );
+});
+
+test('heads above the crossbar stay out of the net and under the bar inside it', () => {
+  const R = C.player.radius;
+  const INSET = C.player.wallInset;
+  const GOAL_TOP = G - C.field.goalMouthHeight;
+  const clearY = GOAL_TOP + R;
+
+  // Mid-air above the crossbar: the goal line still blocks the head.
+  let state = playing(R + INSET + 8, 900);
+  state = {
+    ...state,
+    players: state.players.map((player, index) =>
+      index === 0
+        ? { ...player, y: clearY - 100, vy: 0, onGround: false }
+        : player,
+    ),
+    ball: { ...state.ball, x: 640, y: 100, vx: 0, vy: 0 },
+  };
+  for (let i = 0; i < 10; i += 1) {
+    state = stepPhysics(state, [{ ...IDLE, left: true }, { ...IDLE }]);
+  }
+  assert(
+    state.players[0].x >= R + INSET - 0.5,
+    `head entered the net above the crossbar, x=${state.players[0].x}`,
+  );
+
+  // Inside the net a full jump bumps the crossbar instead of leaving the net.
+  state = playing(-30, 900);
+  state = { ...state, ball: { ...state.ball, x: 640, y: 100, vx: 0, vy: 0 } };
+  for (let i = 0; i < 80; i += 1) {
+    state = stepPhysics(state, [{ ...IDLE, jump: true }, { ...IDLE }]);
+  }
+  assert(state.players[0].x < 0, 'head should stay in the net');
+  assert(
+    state.players[0].y >= clearY - 0.5,
+    `head jumped through the crossbar, y=${state.players[0].y}`,
+  );
+});
+
 test('feet are interpolated with the head while jumping', () => {
   const prevP = {
     x: 100,
