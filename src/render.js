@@ -13,7 +13,7 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 144;
+const HEAD_ART_SIZE = 120;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
 // The ground line is lowered into the foreground grass (620 vs painted base
@@ -25,9 +25,13 @@ const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
 const MOBILE_GOAL_TOP_Y = 393;
 const MOBILE_GROUND_Y = 620;
-// background.png (2944x1440) paints the desktop crossbar top at image y=543,
-// which is world y=271.5 under the standard 2x arena mapping.
-const DESKTOP_GOAL_TOP_WORLD = 543 / 2;
+// background.png (2944x1440): painted front posts/crossbar/ground pixels.
+const DESKTOP_BG_W = 2944;
+const DESKTOP_BG_H = 1440;
+const DESKTOP_GOAL_LEFT_X = 233;
+const DESKTOP_GOAL_RIGHT_X = 2714;
+const DESKTOP_GOAL_TOP_Y = 849;
+const DESKTOP_GROUND_Y = 1343;
 const ART_SOURCES = {
   background: './assets/background.png',
   backgroundMobile: './assets/background-mobile.png',
@@ -148,48 +152,42 @@ export function createRenderer(canvas, heads = []) {
     view.h = h;
     view.dpr = dpr;
     view.mobile = isMobile;
-    if (isMobile) {
-      const bgScale = Math.max(w / MOBILE_BG_W, h / MOBILE_BG_H);
-      view.bgScale = bgScale;
-      view.bgOx = (w - MOBILE_BG_W * bgScale) / 2;
-      view.bgOy = (h - MOBILE_BG_H * bgScale) / 2;
-      const sx =
-        ((MOBILE_GOAL_RIGHT_X - MOBILE_GOAL_LEFT_X) / W) * bgScale;
-      const sy =
-        ((MOBILE_GROUND_Y - MOBILE_GOAL_TOP_Y) / C.field.goalMouthHeight) * bgScale;
-      const groundScreen = view.bgOy + MOBILE_GROUND_Y * bgScale;
-      const leftScreen = view.bgOx + MOBILE_GOAL_LEFT_X * bgScale;
-      view.scale = sx;
-      view.k = sy / sx;
-      view.highK = view.k;
-      view.ox = leftScreen;
-      view.oy = groundScreen - G * sx;
-      view.worldTop = -view.oy / view.scale;
-      view.worldBottom = H;
-      return;
-    }
-    const reserved = 0;
-    const playableH = Math.max(1, h - reserved);
-    view.bgScale = 1;
-    view.bgOx = 0;
-    view.bgOy = 0;
-    if (w / playableH > viewW / H) {
-      // Wide screens: cover the full width and crop sky/ground margins
-      // instead of leaving left/right letterbox bars.
-      view.scale = w / viewW;
-      view.ox = DEPTH * view.scale;
-      view.oy = playableH - (G + 45) * view.scale;
-    } else {
-      view.scale = Math.min(w / viewW, playableH / H);
-      view.ox = (w - viewW * view.scale) / 2 + DEPTH * view.scale;
-      view.oy = (playableH - H * view.scale) / 2;
-    }
+    const bg = isMobile
+      ? {
+          w: MOBILE_BG_W,
+          h: MOBILE_BG_H,
+          left: MOBILE_GOAL_LEFT_X,
+          right: MOBILE_GOAL_RIGHT_X,
+          top: MOBILE_GOAL_TOP_Y,
+          ground: MOBILE_GROUND_Y,
+          cover: true,
+        }
+      : {
+          w: DESKTOP_BG_W,
+          h: DESKTOP_BG_H,
+          left: DESKTOP_GOAL_LEFT_X,
+          right: DESKTOP_GOAL_RIGHT_X,
+          top: DESKTOP_GOAL_TOP_Y,
+          ground: DESKTOP_GROUND_Y,
+          cover: w / h > viewW / H,
+        };
+    const bgScale = bg.cover
+      ? Math.max(w / bg.w, h / bg.h)
+      : Math.min(w / bg.w, h / bg.h);
+    view.bgScale = bgScale;
+    view.bgOx = (w - bg.w * bgScale) / 2;
+    view.bgOy = (h - bg.h * bgScale) / 2;
+    const sx = ((bg.right - bg.left) / W) * bgScale;
+    const sy = ((bg.ground - bg.top) / C.field.goalMouthHeight) * bgScale;
+    const groundScreen = view.bgOy + bg.ground * bgScale;
+    const leftScreen = view.bgOx + bg.left * bgScale;
+    view.scale = sx;
+    view.k = sy / sx;
+    view.highK = view.k;
+    view.ox = leftScreen;
+    view.oy = groundScreen - G * sx;
     view.worldTop = -view.oy / view.scale;
-    view.worldBottom = (h - view.oy) / view.scale;
-    // Match the taller painted desktop goal mouth; keep the area above the
-    // crossbar compressed so ceiling/ball stay inside the arena.
-    view.k = (G - DESKTOP_GOAL_TOP_WORLD) / (G - GOAL_TOP);
-    view.highK = (DESKTOP_GOAL_TOP_WORLD - CEIL) / (GOAL_TOP - CEIL);
+    view.worldBottom = H;
   }
 
   function drawSky() {
@@ -532,27 +530,29 @@ export function createRenderer(canvas, heads = []) {
     const prevBall = samePhase ? prev.ball : curr.ball;
     const ballX = lerp(prevBall.x, curr.ball.x, t);
     const ballY = lerp(prevBall.y, curr.ball.y, t);
-    const useMobileBg = view.mobile && imageReady(art.backgroundMobile);
+    const bgImage = view.mobile ? art.backgroundMobile : art.background;
+    const bgW = view.mobile ? MOBILE_BG_W : DESKTOP_BG_W;
+    const bgH = view.mobile ? MOBILE_BG_H : DESKTOP_BG_H;
+    const useBg = imageReady(bgImage);
 
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.fillStyle = COL.letterbox;
     ctx.fillRect(0, 0, view.w, view.h);
 
-    if (useMobileBg) {
-      const img = art.backgroundMobile;
+    if (useBg) {
       const s = view.bgScale;
-      ctx.drawImage(img, view.bgOx, view.bgOy, MOBILE_BG_W * s, MOBILE_BG_H * s);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(view.bgOx, view.bgOy, bgW * s, bgH * s);
+      ctx.clip();
+      ctx.drawImage(bgImage, view.bgOx, view.bgOy, bgW * s, bgH * s);
+      ctx.restore();
     }
 
     ctx.save();
     ctx.translate(view.ox, view.oy);
     ctx.scale(view.scale, view.scale);
-    if (useMobileBg) {
-      // Mobile background already paints stadium, pitch lines and goals.
-    } else if (view.mobile) {
-      // Mobile background still loading: keep the screen dark rather than
-      // drawing desktop artwork with mobile coordinates.
-    } else {
+    if (!useBg && !view.mobile) {
       ctx.beginPath();
       ctx.rect(-DEPTH, 0, W + DEPTH * 2, H);
       ctx.clip();

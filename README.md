@@ -475,14 +475,13 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile art** — mobile uses its own 1688×780 full-screen
-  `assets/background-mobile.png` (included in the SW precache, cache
-  `v5.0.6`). Gameplay x/y is mapped to the current painted goal posts and
-  crossbar (source pixels 319/1367 x, 393 y) with the field/ground line
-  lowered to source y=620 into the foreground grass, larger shoes
-  (`shoeArtScale` 1.65, `shoeOffsetY` 50), and a shorter 54px touch button
-  height. Ball radius is 20, head art 144 and hitbox radius 64; sprites stay
-  round. The updated 2944×1440 desktop `background.png` paints the pitch and
-  goals itself (crossbar at image y=543 → world 271.5); desktop gameplay uses
-  a piecewise vertical map to match that goal mouth while keeping the ceiling
-  and ball on screen, and skips the old vector field/ground overlay.
+- **Stage 5 mobile/desktop art** — SW cache `v5.0.7`. Mobile uses the
+  1688×780 `assets/background-mobile.png` (painted posts x=319/1367,
+  crossbar y=393, ground line mapped to y=620) with larger shoes
+  (`shoeArtScale` 1.65, `shoeOffsetY` 44, tucked lower under the head) and a
+  shorter 54px touch bar. Desktop uses the updated 2944×1440
+  `assets/background.png` (painted posts x=233/2714, crossbar y=849, ground
+  y=1343) drawn in screen space with contain/cover mapping; gameplay is mapped
+  onto its goal geometry with round sprites. Sizes: ball radius 20, head art
+  120, player hitbox radius 52 (reduced from 144/64 for desktop), hard bot
+  standOff 0.55, player collision velocity clamped to move speed.

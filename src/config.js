@@ -28,7 +28,7 @@ export const CONFIG = {
   },
 
   player: {
-    radius: 64,
+    radius: 52,
     kickoffInset: 300,
     moveSpeed: 360,
     groundAccel: 3800,
@@ -50,7 +50,7 @@ export const CONFIG = {
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 15,
-    shoeOffsetY: 50,
+    shoeOffsetY: 44,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
