@@ -59,6 +59,48 @@ body {
   touch-action: none;
 }
 
+.game-menu-btn {
+  position: fixed;
+  z-index: 25;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(7, 11, 16, 0.72);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+
+.game-menu-btn[hidden] {
+  display: none;
+}
+
+.game-menu-btn:hover {
+  background: rgba(7, 11, 16, 0.9);
+}
+
+.game-menu-btn:active {
+  transform: scale(0.96);
+}
+
+.game-menu-btn:focus-visible {
+  outline: 3px solid var(--p2);
+  outline-offset: 2px;
+}
+
 #touch-controls {
   position: absolute;
   left: 0;

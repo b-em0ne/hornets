@@ -51,6 +51,7 @@ export function createUI({
   const rematchBtn = document.getElementById('btn-rematch');
   const pauseMenuBtn = document.getElementById('btn-pause-menu');
   const endMenuBtn = document.getElementById('btn-end-menu');
+  const ingameMenuBtn = document.getElementById('btn-ingame-menu');
   const endTitle = document.getElementById('end-title');
   const endScore = document.getElementById('end-score');
   const endNote = document.getElementById('end-note');
@@ -240,6 +241,7 @@ export function createUI({
   resumeBtn.addEventListener('click', onResume);
   pauseMenuBtn.addEventListener('click', onMenu);
   endMenuBtn.addEventListener('click', onMenu);
+  ingameMenuBtn.addEventListener('click', onMenu);
   headsBackBtn.addEventListener('click', onBack);
   headsStartBtn.addEventListener('click', onConfirmHeads);
   mapBackBtn.addEventListener('click', onMapBack);
@@ -290,6 +292,10 @@ export function createUI({
   function setScreen(name, state, meta = {}) {
     for (const [key, element] of Object.entries(screens)) {
       element.hidden = key !== name;
+    }
+    ingameMenuBtn.hidden = name !== null;
+    if (ingameMenuBtn.hidden && document.activeElement === ingameMenuBtn) {
+      ingameMenuBtn.blur();
     }
     // Drop focus from a screen that just got hidden so Enter/Space reach the
     // new screen or the players instead of re-activating a hidden button.

@@ -118,7 +118,9 @@ keyboard layout. In a bot match you always control Player 1; Player 2 is the bot
 
 On the menu, pick a difficulty chip and **Vs Bot**, or **2 Players** (also
 `Enter`). `Esc` pauses and resumes. `Enter` / `Space` also resume from pause and
-trigger a rematch. The pause and end screens both offer **Main menu**.
+trigger a rematch. The pause and end screens both offer **Main menu**. During a
+match, a small **← Menu** button in the top-left returns to the main menu on both
+desktop and mobile.
 
 On mobile, **2 Players** is hidden (one phone has one set of buttons). Touch
 controls sit in a reserved bar below the field: left/right on the left, Jump
