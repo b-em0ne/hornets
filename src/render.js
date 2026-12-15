@@ -23,7 +23,7 @@ const MOBILE_BG_W = 1688;
 const MOBILE_BG_H = 780;
 const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
-const MOBILE_GOAL_TOP_Y = 432;
+const MOBILE_GOAL_TOP_Y = 393;
 const MOBILE_GROUND_Y = 620;
 const ART_SOURCES = {
   background: './assets/background.png',

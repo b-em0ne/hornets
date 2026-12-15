@@ -50,11 +50,11 @@ export const CONFIG = {
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 15,
-    shoeOffsetY: 38,
+    shoeOffsetY: 44,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
-    shoeArtScale: 1.3,
+    shoeArtScale: 1.65,
     // Swing amount above which the raised shoe is drawn in front of the face.
     shoeFrontSwing: 0.8,
     kick: {
