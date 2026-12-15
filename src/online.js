@@ -148,7 +148,7 @@ export function createOnline(handlers = {}) {
           }, 250);
           return;
         }
-        ownHead = ownHead || 'head1';
+        ownHead = ownHead || 'metin';
         send({ t: 'welcome', v: VERSION, head: ownHead, code });
         markReady({ role: 'host', head: data.head || null });
         return;

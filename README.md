@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.14`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.15`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -487,4 +487,6 @@ device.
   the head (head drawn on top; shoe swings in front during a kick). Ball
   radius 20 on desktop; hard bot standOff 0.55; player collision velocity clamped to
   move speed. Changing the saved layout reloads so each profile gets its own
-  config.
+  config. Heads are now Metin/Emre/Ramazan/Mucahit from
+  `assets/heads/heads.json`; ball bounce increased (ground 0.82, wall 0.86,
+  ceiling 0.6, bar 0.88, player 0.76) with Easy/Hard bot presets retuned.

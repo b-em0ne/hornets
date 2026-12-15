@@ -1,9 +1,11 @@
 // Head cosmetics: loaded from assets/heads/heads.json. Cosmetic only.
-export const DEFAULT_HEAD_ID = 'head1';
+export const DEFAULT_HEAD_ID = 'metin';
 
 const FALLBACK_HEADS = [
-  { id: 'head1', name: 'Head 1', image: 'head1.png', scale: 1, offset: { x: 0, y: 0 } },
-  { id: 'head2', name: 'Head 2', image: 'head2.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'metin', name: 'Metin', image: 'metin.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'emre', name: 'Emre', image: 'emre.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'ramazan', name: 'Ramazan', image: 'ramazan.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'mucahit', name: 'Mucahit', image: 'mucahit.png', scale: 1, offset: { x: 0, y: 0 } },
 ];
 
 function normalizeHead(raw, baseUrl) {
