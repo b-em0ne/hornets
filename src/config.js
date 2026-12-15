@@ -151,6 +151,39 @@ export const CONFIG = {
     botInterestChance: 0.12,
   },
 
+  league: {
+    teamCount: 8,
+    botTeamCount: 7,
+    matchesPerTeam: 4,
+    rounds: 4,
+    qualifiers: 4,
+    points: { win: 3, draw: 1, loss: 0 },
+    // Same default length as a normal match; shorten for testing.
+    leagueMatchSeconds: 90,
+    knockoutGoldenGoalSeconds: 30,
+    playerStrength: 72,
+    tierStrength: { medium: 58, hard: 72, expert: 86 },
+    simulation: {
+      baseExpectedGoals: 1.35,
+      strengthSlope: 0.02,
+      homeAdvantage: 0.08,
+      minExpectedGoals: 0.25,
+      maxExpectedGoals: 2.8,
+      maxGoals: 4,
+    },
+    penalties: { winnerGoals: 5, loserGoals: 4 },
+    headTints: [
+      '#ff8a5b',
+      '#4dabf7',
+      '#ffd43b',
+      '#69db7c',
+      '#b197fc',
+      '#ff6b9d',
+      '#63e6be',
+      '#ffa94d',
+    ],
+  },
+
   online: {
     protocolVersion: 7,
     roomPrefix: 'hornets-room-',

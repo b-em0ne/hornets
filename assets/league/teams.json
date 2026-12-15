@@ -1,0 +1,12 @@
+{
+  "player": { "name": "Hornets" },
+  "bots": [
+    { "name": "Falcons", "tier": "medium" },
+    { "name": "Tigers", "tier": "medium" },
+    { "name": "Sharks", "tier": "hard" },
+    { "name": "Wolves", "tier": "hard" },
+    { "name": "Dragons", "tier": "hard" },
+    { "name": "Panthers", "tier": "expert" },
+    { "name": "Vipers", "tier": "expert" }
+  ]
+}

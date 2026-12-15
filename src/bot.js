@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { hasEffect } from './augments.js';
 import { clamp } from './math.js';
 import { footPose, predictBallTrajectory } from './physics.js';
+import { mulberry32 } from './rng.js';
 
 const C = CONFIG;
 const W = C.world.width;
@@ -12,19 +13,6 @@ const MIN_X = C.player.radius + C.player.wallInset;
 const MAX_X = W - C.player.radius - C.player.wallInset;
 const DT = 1 / C.loop.ticksPerSecond;
 const KICK_REACH = C.ball.radius + C.player.footRadius + C.player.kick.reachBonus;
-
-// Small deterministic PRNG (mulberry32). No Math.random: replays and tests stay
-// reproducible and the simulation remains a pure function of its inputs.
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function random() {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function snapshot(state, playerIndex) {
   const ball = state.ball;

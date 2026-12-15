@@ -3,6 +3,9 @@
 // state.augments; the effect function is invoked by the fixed-step rules.
 import { CONFIG } from './config.js';
 import { circleHitsBarrier, getBarrierRects } from './barriers.js';
+import { nextRandom } from './rng.js';
+
+export { nextRandom };
 
 const TPS = CONFIG.loop.ticksPerSecond;
 const A = CONFIG.augments;
@@ -29,21 +32,10 @@ export const AUGMENTS = [
 
 export const AUGMENT_BY_ID = Object.fromEntries(AUGMENTS.map((augment) => [augment.id, augment]));
 
-export function nextRandom(rng) {
-  let a = (rng + 0x6d2b79f5) >>> 0;
-  let t = a;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return {
-    value: ((t ^ (t >>> 14)) >>> 0) / 4294967296,
-    rng: a,
-  };
-}
-
 function rollRange(rng, min, max) {
   const roll = nextRandom(rng);
   const value = min + Math.floor(roll.value * (max - min + 1));
-  return { value, rng: roll.rng };
+  return { value, rng: roll.state };
 }
 
 function secondsToTicks(seconds) {

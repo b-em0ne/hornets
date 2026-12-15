@@ -1,0 +1,20 @@
+[
+  {
+    "id": "classic",
+    "name": "Classic Arena",
+    "background": null,
+    "barrierLayout": "none"
+  },
+  {
+    "id": "center-platform",
+    "name": "Center Platform",
+    "background": null,
+    "barrierLayout": "barrier1"
+  },
+  {
+    "id": "twin-platforms",
+    "name": "Twin Platforms",
+    "background": null,
+    "barrierLayout": "barrier2"
+  }
+]
