@@ -622,3 +622,8 @@ device.
   direction when the ball is actually entering the boot swing (instead of
   fighting retreat steering every other tick), and it never steps backwards
   on the kick press tick, which had flipped the shot toward its own goal.
+
+- **Layout switch fix** - `ui.js` treated `<body data-device>` as a device
+  button, so every click also fired `chooseDevice` with the old layout and
+  overwrote the Desktop/Mobile choice before reload. It now binds only to
+  `button[data-device]`; verified Desktop ↔ Mobile switching in Chrome.

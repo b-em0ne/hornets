@@ -57,7 +57,10 @@ export function createUI({
   const endScore = document.getElementById('end-score');
   const endNote = document.getElementById('end-note');
   const difficultyButtons = [...document.querySelectorAll('.chip[data-difficulty]')];
-  const deviceButtons = [...document.querySelectorAll('[data-device]')];
+  // Only real buttons: main.js mirrors the active layout onto <body
+  // data-device>, which would otherwise also match and turn every click into
+  // a layout switch that overwrote the chosen chip.
+  const deviceButtons = [...document.querySelectorAll('button[data-device]')];
   const headsEyebrow = document.getElementById('heads-eyebrow');
   const headsTitle = document.getElementById('heads-title');
   const headsHint = document.getElementById('heads-hint');
