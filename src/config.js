@@ -3,6 +3,9 @@
 
 export const TITLE = 'Hornets';
 const MOBILE_FLOOR_DROP = 16;
+// Single shared forward shift for the physical foot rest pose, the drawn shoe
+// and the kick hitbox, in the facing direction.
+const FOOT_FORWARD_OFFSET = 6;
 
 // Mobile profile: larger player/shoe on touch devices, desktop keeps its own
 // exact tuning. main.js reloads when the saved layout changes, so modules are
@@ -63,13 +66,16 @@ export const CONFIG = {
     footRadius: MOBILE_PROFILE ? 28 : 24,
     footHalfWidth: 23,
     footHalfHeight: 10,
+    // Shared forward offset: both the physical foot arc and the drawn shoe
+    // rest at this forward position (mirrored by facing).
+    footForwardOffset: FOOT_FORWARD_OFFSET,
     // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
     // below: rest is tucked under the head, the kick ends at the same arc tip.
-    footRestX: 4,
+    footRestX: FOOT_FORWARD_OFFSET,
     footRestY: 34,
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
-    shoeOffsetX: 8,
+    shoeOffsetX: FOOT_FORWARD_OFFSET,
     shoeOffsetY: MOBILE_PROFILE ? 64 : 48,
     shoeKickX: 46,
     shoeKickY: -17,
@@ -141,7 +147,7 @@ export const CONFIG = {
   },
 
   online: {
-    protocolVersion: 5,
+    protocolVersion: 6,
     roomPrefix: 'hornets-room-',
     roomCodeLength: 5,
     roomAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',

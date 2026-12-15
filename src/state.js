@@ -36,7 +36,7 @@ export function createPlayer(index, head = DEFAULT_HEAD_ID) {
     kickHeld: false,
     kickConnected: true,
     foot: {
-      x: x + facing * CONFIG.player.footRestX,
+      x: x + facing * CONFIG.player.footForwardOffset,
       y: y + CONFIG.player.footRestY,
       swing: 0,
       active: false,

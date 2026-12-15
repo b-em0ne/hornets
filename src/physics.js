@@ -199,9 +199,9 @@ function updatePlayer(player, rawInput) {
 export function footPose(x, y, facing, swing) {
   const k = C.player;
   const s = clamp(swing, 0, 1);
-  const restR = Math.hypot(k.footRestX, k.footRestY);
+  const restR = Math.hypot(k.footForwardOffset, k.footRestY);
   const kickR = Math.hypot(k.shoeKickX, k.shoeKickY);
-  const restA = Math.atan2(k.footRestY, k.footRestX);
+  const restA = Math.atan2(k.footRestY, k.footForwardOffset);
   const kickA = Math.atan2(k.shoeKickY, k.shoeKickX);
   const angle = lerp(restA, kickA, s);
   const reach = lerp(restR, kickR, s);

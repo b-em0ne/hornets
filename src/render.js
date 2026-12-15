@@ -367,9 +367,9 @@ export function createRenderer(canvas, heads = []) {
   function shoePose(player) {
     const k = C.player;
     const s = clamp(player.foot.swing || 0, 0, 1);
-    const restR = Math.hypot(k.shoeOffsetX, k.shoeOffsetY);
+    const restR = Math.hypot(k.footForwardOffset, k.shoeOffsetY);
     const kickR = Math.hypot(k.shoeKickX, k.shoeKickY);
-    const restA = Math.atan2(k.shoeOffsetY, k.shoeOffsetX);
+    const restA = Math.atan2(k.shoeOffsetY, k.footForwardOffset);
     const kickA = Math.atan2(k.shoeKickY, k.shoeKickX);
     const angle = lerp(restA, kickA, s);
     const reach = lerp(restR, kickR, s);

@@ -1,6 +1,6 @@
 import { CONFIG } from '../src/config.js';
 import { advance, createMatch } from '../src/game.js';
-import { stepPhysics } from '../src/physics.js';
+import { footPose, stepPhysics } from '../src/physics.js';
 import { test, assert, assertClose, assertEqual } from './harness.js';
 
 const C = CONFIG;
@@ -35,6 +35,17 @@ function step(state, p1, ticks) {
   }
   return next;
 }
+
+test('foot forward offset is shared by physical and drawn rest pose', () => {
+  assert(C.player.footForwardOffset > 0, 'footForwardOffset missing');
+  assertEqual(C.player.footRestX, C.player.footForwardOffset);
+  assertEqual(C.player.shoeOffsetX, C.player.footForwardOffset);
+  const right = footPose(100, 200, 1, 0);
+  const left = footPose(100, 200, -1, 0);
+  assertClose(right.x - 100, C.player.footForwardOffset, 1e-9, 'right rest x');
+  assertClose(left.x - 100, -C.player.footForwardOffset, 1e-9, 'left rest x');
+  assertClose(right.y - 200, C.player.footRestY, 1e-9, 'rest height unchanged');
+});
 
 test('holding kick swings shoe to final pose and keeps it there', () => {
   let state = playing();
