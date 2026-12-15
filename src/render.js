@@ -98,7 +98,7 @@ export function createRenderer(canvas, heads = []) {
     return true;
   }
 
-  const view = { w: 0, h: 0, dpr: 1, scale: 1, ox: 0, oy: 0 };
+  const view = { w: 0, h: 0, dpr: 1, scale: 1, ox: 0, oy: 0, worldTop: 0 };
 
   function resize() {
     // The canvas fills its stage, which is smaller than the window on mobile
@@ -115,9 +115,18 @@ export function createRenderer(canvas, heads = []) {
     view.w = w;
     view.h = h;
     view.dpr = dpr;
-    view.scale = Math.min(w / viewW, h / H);
-    view.ox = (w - viewW * view.scale) / 2 + DEPTH * view.scale;
-    view.oy = (h - H * view.scale) / 2;
+    if (w / h > viewW / H) {
+      // Wide phone screens: cover the full width and crop sky/ground margins
+      // instead of leaving left/right letterbox bars.
+      view.scale = w / viewW;
+      view.ox = DEPTH * view.scale;
+      view.oy = h - (G + 45) * view.scale;
+    } else {
+      view.scale = Math.min(w / viewW, h / H);
+      view.ox = (w - viewW * view.scale) / 2 + DEPTH * view.scale;
+      view.oy = (h - H * view.scale) / 2;
+    }
+    view.worldTop = -view.oy / view.scale;
   }
 
   function drawSky() {
@@ -360,7 +369,7 @@ export function createRenderer(canvas, heads = []) {
     const panelW = 340;
     const panelH = 92;
     const px = W / 2 - panelW / 2;
-    const py = 18;
+    const py = Math.max(0, view.worldTop) + 18;
 
     ctx.fillStyle = COL.hudPanel;
     ctx.strokeStyle = COL.hudEdge;
@@ -417,7 +426,7 @@ export function createRenderer(canvas, heads = []) {
       ctx.font = `800 26px ${FONT}`;
       ctx.fillStyle = COL.gold;
       ctx.globalAlpha = pulse;
-      ctx.fillText('GOLDEN GOAL', W / 2, 150);
+      ctx.fillText('GOLDEN GOAL', W / 2, Math.max(0, view.worldTop) + 150);
       ctx.globalAlpha = 1;
     }
   }
