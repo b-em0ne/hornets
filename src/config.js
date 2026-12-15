@@ -40,7 +40,7 @@ export const CONFIG = {
     jumpReleaseCut: 0.55,
     wallInset: 4,
     separationIterations: 6,
-    footRadius: 13,
+    footRadius: 18,
     footHalfWidth: 23,
     footHalfHeight: 10,
     // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
@@ -50,7 +50,7 @@ export const CONFIG = {
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 8,
-    shoeOffsetY: 40,
+    shoeOffsetY: 42,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
