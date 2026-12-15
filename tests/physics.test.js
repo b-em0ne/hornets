@@ -78,6 +78,17 @@ test('ball cannot pass through the goal crossbar', () => {
   assert(state.ball.y <= GOAL_TOP + 2, 'ball must stay above the crossbar');
 });
 
+test('crossbar front edge bounces grazing shots back into play', () => {
+  let state = moveBall(playing(), { x: 80, y: GOAL_TOP + 5, vx: -600, vy: 0 });
+  let minX = state.ball.x;
+  for (let i = 0; i < 120; i += 1) {
+    state = stepPhysics(state, IDLE_INPUTS);
+    minX = Math.min(minX, state.ball.x);
+  }
+  assert(minX >= -R, `ball squeezed through the crossbar to x=${minX.toFixed(1)}`);
+  assert(state.ball.x > 0, 'grazing shot should bounce back into the field');
+});
+
 test('ball speed is capped by config', () => {
   let state = moveBall(playing(), { x: 300, y: 300, vx: 6000, vy: -4000 });
   state = stepPhysics(state, IDLE_INPUTS);

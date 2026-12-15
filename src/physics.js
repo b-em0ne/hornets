@@ -13,6 +13,9 @@ const DT = 1 / C.loop.ticksPerSecond;
 const W = C.world.width;
 const G = C.field.groundY;
 const GOAL_TOP = G - C.field.goalMouthHeight;
+// A ball must clear the whole crossbar radius to pass under it at the goal
+// line; otherwise the front edge of the crossbar bounces it back into play.
+const GOAL_ENTRY_BOTTOM = GOAL_TOP + C.ball.radius;
 const DEPTH = C.field.goalDepth;
 const PLAYER_REST_Y = G - C.player.radius;
 const PLAYER_MIN_Y = C.field.ceilingY + C.player.radius;
@@ -30,8 +33,8 @@ const EMPTY_INPUT = Object.freeze({ left: false, right: false, jump: false, kick
 const SEGMENTS = [
   { ax: -DEPTH, ay: G, bx: W + DEPTH, by: G, type: 'ground', bounce: C.ball.groundBounce, friction: C.ball.groundFrictionPerSecond },
   { ax: 0, ay: C.field.ceilingY, bx: W, by: C.field.ceilingY, type: 'wall', bounce: C.ball.ceilingBounce, friction: 0 },
-  { ax: 0, ay: C.field.ceilingY, bx: 0, by: GOAL_TOP, type: 'wall', bounce: C.ball.wallBounce, friction: 0 },
-  { ax: W, ay: C.field.ceilingY, bx: W, by: GOAL_TOP, type: 'wall', bounce: C.ball.wallBounce, friction: 0 },
+  { ax: 0, ay: C.field.ceilingY, bx: 0, by: GOAL_ENTRY_BOTTOM, type: 'wall', bounce: C.ball.wallBounce, friction: 0 },
+  { ax: W, ay: C.field.ceilingY, bx: W, by: GOAL_ENTRY_BOTTOM, type: 'wall', bounce: C.ball.wallBounce, friction: 0 },
   { ax: 0, ay: GOAL_TOP, bx: -DEPTH, by: GOAL_TOP, type: 'bar', bounce: C.ball.barBounce, friction: 0 },
   { ax: W, ay: GOAL_TOP, bx: W + DEPTH, by: GOAL_TOP, type: 'bar', bounce: C.ball.barBounce, friction: 0 },
   { ax: -DEPTH, ay: GOAL_TOP, bx: -DEPTH, by: G, type: 'wall', bounce: C.ball.wallBounce, friction: 0 },

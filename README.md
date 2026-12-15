@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.19`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.20`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -510,3 +510,8 @@ device.
   Bot obeys injury and has a small seeded chance to aim at the pickup. Online
   snapshots carry the full augment state; `tests/augments.test.js` covers the
   rules (50 tests total).
+
+- **Crossbar obstacle** ? goal-line side walls extend down by the ball radius
+  (`GOAL_ENTRY_BOTTOM = GOAL_TOP + ball.radius`) so balls grazing the front
+  edge/underside of the painted crossbar bounce back instead of slipping into
+  the net; only shots fully below the bar can score.
