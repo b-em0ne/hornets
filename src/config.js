@@ -5,7 +5,7 @@ export const TITLE = 'Hornets';
 const MOBILE_FLOOR_DROP = 16;
 // Single shared forward shift for the physical foot rest pose, the drawn shoe
 // and the kick hitbox, in the facing direction.
-const FOOT_FORWARD_OFFSET = 6;
+const FOOT_FORWARD_OFFSET = 14;
 
 // Mobile profile: larger player/shoe on touch devices, desktop keeps its own
 // exact tuning. main.js reloads when the saved layout changes, so modules are
@@ -88,10 +88,10 @@ export const CONFIG = {
       cooldownTicks: MOBILE_PROFILE ? 4 : 8,
       swingTicks: 4,
       kickReturnTime: 0.12,
-      power: 1000,
+      power: 1080,
       upBias: 0.9,
-      kickPowerX: 640,
-      kickPowerY: 640,
+      kickPowerX: 700,
+      kickPowerY: 700,
       kickLiftBonus: 180,
       hitboxOffsetX: 14,
       hitboxOffsetY: 12,
@@ -194,13 +194,13 @@ export const CONFIG = {
         kickRange: 0.92,
       },
       hard: {
-        reactionTicks: 14,
-        predictionSeconds: 0.16,
+        reactionTicks: 16,
+        predictionSeconds: 0.14,
         mistakeChance: 0.02,
         idleChance: 0.05,
         mistakeRange: 35,
         deadzone: 3,
-        standOff: 0.55,
+        standOff: 0.62,
         jumpChance: 0.65,
         blockChance: 1,
         kickChance: 0.95,

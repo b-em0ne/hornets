@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.24`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.25`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -540,9 +540,14 @@ device.
   hold/release/re-hit/injury cases (55 tests total); hard bot mistakeChance
   0.03?0.02 rebalances the ladder.
 
-- **Shared foot forward offset** ? `footForwardOffset: 6` drives both the
+- **Shared foot forward offset** ? `footForwardOffset: 14` drives both the
   physical foot arc rest position and the drawn shoe rest (mirrored by facing),
   while `footRestY` 34 and `shoeOffsetY` stay unchanged. Kick hitbox/sweep and
   online protocol 6 stay consistent. Test kick: desktop ball (566,620) hit at
   foot (521.9,623.2) ? velocity (812.2,-583.4); mobile ball (574,634) hit at
   hitbox (535.9,643.2) ? velocity (640,-651.7) ~45.5?.
+
+- **Kick power + shoe shift** ? `footForwardOffset` raised 6?14 (drawn shoe
+  and physical foot rest shift forward/right for right-facing heads, mirrored
+  left), kick power raised desktop 1000?1080 and mobile `kickPowerX/Y`
+  640?700; hard bot retuned to keep the difficulty ladder (56 tests pass).
