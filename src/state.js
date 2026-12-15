@@ -1,5 +1,6 @@
 // Serialisable game state: plain objects and arrays only. No functions, no classes.
 import { CONFIG } from './config.js';
+import { DEFAULT_HEAD_ID } from './heads.js';
 
 export const PHASES = Object.freeze({
   MENU: 'menu',
@@ -15,12 +16,13 @@ const G = CONFIG.field.groundY;
 
 const INPUT_IDLE = Object.freeze({ left: false, right: false, jump: false, kick: false });
 
-export function createPlayer(index) {
+export function createPlayer(index, head = DEFAULT_HEAD_ID) {
   const facing = index === 0 ? 1 : -1;
   const x = W / 2 + (index === 0 ? -1 : 1) * CONFIG.player.kickoffInset;
   const y = G - CONFIG.player.radius;
   return {
     id: index,
+    head,
     x,
     y,
     vx: 0,
@@ -52,6 +54,8 @@ export function createBall(overrides = {}) {
 }
 
 export function createMatchState(options = {}) {
+  const { heads, ...rest } = options;
+  const headIds = Array.isArray(heads) ? heads : [];
   return {
     tick: 0,
     phase: PHASES.MENU,
@@ -64,11 +68,14 @@ export function createMatchState(options = {}) {
     winner: null,
     mode: 'local',
     botDifficulty: null,
-    players: [createPlayer(0), createPlayer(1)],
+    players: [
+      createPlayer(0, headIds[0] || DEFAULT_HEAD_ID),
+      createPlayer(1, headIds[1] || DEFAULT_HEAD_ID),
+    ],
     ball: createBall(),
     events: [],
     warnings: [],
-    ...options,
+    ...rest,
   };
 }
 
@@ -78,7 +85,10 @@ export function kickoffState(state) {
     phase: PHASES.KICKOFF,
     resumePhase: null,
     lastScorer: null,
-    players: [createPlayer(0), createPlayer(1)],
+    players: [
+      createPlayer(0, state.players?.[0]?.head || DEFAULT_HEAD_ID),
+      createPlayer(1, state.players?.[1]?.head || DEFAULT_HEAD_ID),
+    ],
     ball: createBall(),
     events: [],
     warnings: [],

@@ -7,9 +7,12 @@ only.
 > Working title **Hornets** (change `TITLE` in `src/config.js`). All art is drawn
 > with canvas primitives; no third-party assets.
 
-**Status:** Stage 2 — menu with **Vs Bot** (Easy / Medium / Hard) and **2 Players**,
-plus feel tweaks (livelier ball, bigger heads, boots that rest on the ground and
-swing up to eye level on a kick).
+**Status:** Stage 5 — published to GitHub Pages as an installable PWA: web app
+manifest + icons, service worker with network-first caching and automatic
+reload on update, all paths relative for `/<repository-name>/`. Includes Stage
+4 online 1v1 over PeerJS (WebRTC, pinned `peerjs@1.5.5`, no game server) and
+Stage 3 phone play (Desktop/Mobile choice, touch controls, landscape layout,
+portrait rotate screen). Local modes (Vs Bot and 2 Players) still work.
 
 ## Run it
 
@@ -22,6 +25,84 @@ py -3 -m http.server 8000
 
 Open <http://localhost:8000/>. For the test page open
 <http://localhost:8000/tests/>.
+
+### Test from a phone on the same Wi-Fi
+
+1. Start the server on all network interfaces:
+   `py -3 -m http.server 8000 --bind 0.0.0.0` (or `npm run serve`).
+2. Find the computer's LAN IPv4 address: `ipconfig` on Windows (look for
+   **IPv4 Address** under the Wi-Fi adapter), or `ipconfig getifaddr en0` on
+   macOS. Allow Python through the firewall for **Private networks** if Windows
+   prompts.
+3. On the phone (same Wi-Fi, not a guest/isolated network), open
+   `http://<PC-IPv4>:8000/` in Safari (iPhone) or Chrome (Android). The phone
+   must not be on cellular-only or a VPN that blocks LAN traffic.
+4. On first load pick **Mobile**, rotate to landscape, tap **Vs Bot**. To
+   simulate a fresh first-run later, clear site data / localStorage for that
+   origin, or use a private tab.
+
+If the page does not load, check that both devices are on the same subnet and
+that port 8000 is not blocked by the firewall or a VPN.
+
+## Publish to GitHub Pages
+
+All app paths are relative (`./assets/...`, `./src/main.js`, `./manifest.webmanifest`,
+`./sw.js` with scope `./`), so the game works under
+`https://<user>.github.io/<repository-name>/` without a build step.
+
+### Click-by-click deployment
+
+1. On GitHub click **New repository**, name it e.g. `hornets`, keep it Public,
+   and click **Create repository**.
+2. In this folder commit and push the files (keep `index.html`, `sw.js`,
+   `manifest.webmanifest`, `assets/`, `src/`, and `styles/` at the repository
+   root, not inside a nested folder):
+   ```powershell
+   git add .
+   git commit -m "Hornets stage 5"
+   git branch -M main
+   git remote add origin https://github.com/<your-user>/<repository-name>.git
+   git push -u origin main
+   ```
+3. On the repository page click **Settings** → **Pages**.
+4. Under **Build and deployment** set **Source** to **Deploy from a branch**.
+5. Set **Branch** to `main` and folder to `/ (root)`, then click **Save**.
+6. Open the **Actions** tab and wait for the `pages build and deployment`
+   workflow to turn green (first deploy takes about 1–3 minutes).
+7. Reload **Settings → Pages** and click **Visit site** (or open
+   `https://<your-user>.github.io/<repository-name>/`). If it 404s, confirm the
+   repository is Public, the branch is `main`, and `index.html` is at the root.
+8. After future updates push to `main`; Pages redeploys automatically. The
+   service worker checks for a new `sw.js` with `updateViaCache: 'none'`,
+   fetches app files network-first (`cache: 'no-cache'`) and reloads open tabs
+   when the new worker takes control. If you add/remove precached files, bump
+   `CACHE_VERSION` in `sw.js` so old caches are removed.
+
+### Two-phone test checklist
+
+1. Open the Pages URL on both phones (one can be on Wi-Fi, the other on
+   cellular). Add to Home Screen from the browser menu on both and launch from
+   the home-screen icon; check the Hornets icon/name and standalone launch.
+2. First launch: confirm **Desktop or Mobile?** appears, pick **Mobile**, and
+   check **2 Players** is hidden. Rotate to portrait and confirm **Rotate your
+   phone** appears; rotate back to landscape.
+3. Play a short **Vs Bot** match on each phone: move + jump/kick together with
+   two thumbs, kick, score, confirm buttons never cover the field/ball.
+4. Change **Layout** to Desktop and back on one phone; reload and confirm the
+   choice is remembered and head choice is remembered.
+5. Phone A: **Create Room**, note the 5-character code (no O/0/I/1). Phone B:
+   **Join Room**, enter it. Confirm both enter the match, ping shows in the
+   top-right HUD, guest inputs move Player 2 on both screens.
+6. Host (Phone A) backgrounds the app / switches away: both pause, guest sees
+   **Paused by host** with no Resume button. Return to host and press Resume:
+   both continue.
+7. Finish the match (or let timer run out); confirm opposite win/loss text on
+   each phone. Tap **Rematch** on one phone: confirm it waits; tap on the other:
+   confirm a new match starts on both. Press Back/Main menu on one phone and
+   confirm the other shows the disconnect message.
+8. Update test: push any visible change, wait for the Pages workflow to finish,
+   then reopen/reload the home-screen app on both phones. Confirm the new
+   version appears (no hard-refresh needed) and old caches are gone.
 
 ## Controls
 
@@ -37,6 +118,51 @@ keyboard layout. In a bot match you always control Player 1; Player 2 is the bot
 On the menu, pick a difficulty chip and **Vs Bot**, or **2 Players** (also
 `Enter`). `Esc` pauses and resumes. `Enter` / `Space` also resume from pause and
 trigger a rematch. The pause and end screens both offer **Main menu**.
+
+On mobile, **2 Players** is hidden (one phone has one set of buttons). Touch
+controls sit in a reserved bar below the field: left/right on the left, Jump
+and Kick on the right, with multi-touch so moving and jumping/kicking work
+together. The first screen asks **Desktop or Mobile?** (preselected from touch
+capability), remembers the answer in `localStorage`, and the **Layout** chips on
+the main menu change it later. Portrait mobile shows **Rotate your phone** and
+pauses the match; the layout respects safe areas and disables scrolling, zoom,
+selection and long-press menus. All inputs are released when the tab loses
+focus.
+
+## Online 1v1 (PeerJS)
+
+**Create Room** reserves a random 5-character code (alphabet
+`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, no O/0/I/1) as a PeerJS peer id; a code
+collision retries a new code. **Join Room** asks for that code. PeerJS version
+**1.5.5** is pinned in `index.html`; the public PeerJS signaling server is used
+only for introduction, gameplay is browser-to-browser WebRTC.
+
+- The **host is authoritative**: only the host runs physics/rules. The guest
+  sends `{left,right,jump,kick}` inputs; the host applies them and broadcasts
+  state snapshots at 30 Hz (every 2 ticks) with monotonic sequence numbers.
+  The guest ignores old/out-of-order snapshots and renders between the last two
+  snapshots with a small interpolation delay.
+- A protocol version handshake runs on connect; mismatch, wrong code, full
+  room, timeout and disconnect all show clear messages. Ping is shown in the
+  top-right HUD, measured with ping/pong messages.
+- Rematch needs both players: each click is a vote; the host starts the new
+  match once both votes are in. Rematch keeps the same heads and continues the
+  snapshot sequence.
+- If the **host backgrounds the app**, the host auto-pauses and immediately
+  sends the paused snapshot; the guest sees **Paused by host** with no resume
+  button and the match resumes when the host presses Resume. A guest losing
+  focus stops sending inputs (sends idle) without pausing the host; a guest
+  rotating to portrait only blocks the guest locally.
+- Online uses the remembered head choice for each player; host is Player 1,
+  guest is Player 2.
+
+**Limits:** only public STUN/signaling is configured, with no TURN relay. Most
+home Wi-Fi works, but symmetric NAT / some mobile carriers block direct WebRTC
+and need a TURN server (add credentials to the PeerJS `config.iceServers` to
+support them). If the host backgrounds the app the match pauses until the host
+returns. There is no reconnect after a dropped connection—create a new room.
+Local modes do not need PeerJS or the internet (the pinned script is only
+required for online screens).
 
 ## Bot
 
@@ -91,13 +217,18 @@ centre. No rule in `physics.js` is bot-specific.
 
 ```
 index.html                 shell: canvas + overlay screens, single module entry
+manifest.webmanifest       PWA manifest (standalone, landscape, relative scope)
+sw.js                      network-first + versioned precache service worker
 styles/main.css            layout, overlay/HUD, responsive + safe-area rules
+assets/icons/              home-screen icons 192/512/180
 src/
   main.js                  bootstrap and wiring only
   config.js                every tunable number and colour, incl. bot presets
   math.js                  clamp/lerp, segment + circle collision helpers
   state.js                 serialisable state factories, kickoff layout
   input.js                 keyboard -> {left,right,jump,kick} per player
+  touch.js                 multi-touch buttons -> Player 1 input (DOM only)
+  online.js                PeerJS rooms/handshake/input/snapshot/ping transport
   bot.js                   seeded, pure bot -> the same per-player input object
   physics.js               pure body simulation: input -> next state
   game.js                  pure rules: phases, clock, goals, golden goal
@@ -262,8 +393,17 @@ The hook does not exist without the query flag.
   (2×radius = 52 px), and no safety-net warning fired.
 - Aspect-ratio letterboxing with the goal pockets fully visible.
 
-Not verified (and not claimed): real iOS Safari and Android Chrome hardware,
-Firefox, touch controls (not implemented yet), how a real beginner experiences
+- Stage 4 online, checked with two independent headless Chrome processes
+  through the public PeerJS cloud: create/join code, wrong-code message,
+  version handshake, host-authoritative snapshots, guest input reaching the
+  host, ping, host-background pause → guest "Paused by host" → resume, full
+  match to end screens, two-vote rematch, and disconnect message.
+
+Not verified (and not claimed): real iOS Safari and Android Chrome hardware
+(touch flow is covered by emulation/unit checks only), Firefox, a match across
+two different physical networks or carriers (tested on one machine, so NAT
+traversal/TURN behaviour on real mobile networks is unverified), how a real
+beginner experiences
 each difficulty (the ladder is measured bot-vs-bot and against a scripted
 beginner policy), networking, audio (none yet), sustained 144 Hz play on a real
 device.
@@ -309,3 +449,23 @@ device.
   presets were re-measured on the fixed engine: Easy is a passive bot (stands
   far off, reacts slowly, rarely kicks) instead of a random one that scored by
   luck.
+- **Stage 3** — phone play: first-run desktop/mobile choice with touch
+  detection and persistence, menu layout switcher, touch bar below the field
+  (multi-touch via pointer capture), mobile hidden 2 Players, portrait rotate
+  overlay with auto-pause, safe-area padding, scroll/zoom/selection/context
+  menu suppression, and input release on blur/hidden/pagehide. README adds
+  same-Wi-Fi phone testing steps.
+- **Stage 4** — online 1v1 with PeerJS 1.5.5 (pinned CDN script, no custom game
+  server): 5-char no-lookalike room codes with collision retry, join code
+  prompt, protocol version handshake, full-room/wrong-code/timeout/disconnect
+  messages, authoritative host physics with 30 Hz sequenced snapshots, guest
+  input streaming, snapshot interpolation/old-snapshot rejection, ping HUD,
+  host-background pause propagated to guest, and two-player rematch voting.
+  Added head selection (JSON-driven cosmetics) and documented TURN/mobile
+  network limits.
+- **Stage 5** — GitHub Pages/PWA packaging: manifest + generated PNG icons
+  (192/512/180), relative paths verified under a repository subpath, service
+  worker with network-first revalidation, versioned precache, skipWaiting/
+  clients.claim and one-shot reload on controller change so updates do not
+  leave players on stale cached files; deployment clicks and two-phone test
+  checklist documented above.

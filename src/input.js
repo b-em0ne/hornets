@@ -11,16 +11,20 @@ const HANDLED = new Set(BINDINGS.flatMap((b) => Object.values(b)));
 export function createKeyboardInput(target = window, doc = document) {
   const down = new Set();
   const tapped = new Set();
+  const isTyping = (event) => {
+    const el = event.target;
+    return Boolean(el && typeof el.closest === 'function' && el.closest('input, textarea, select, [contenteditable="true"]'));
+  };
 
   const onKeyDown = (event) => {
-    if (!HANDLED.has(event.code)) return;
+    if (isTyping(event) || !HANDLED.has(event.code)) return;
     event.preventDefault();
     if (!event.repeat) tapped.add(event.code);
     down.add(event.code);
   };
 
   const onKeyUp = (event) => {
-    if (!HANDLED.has(event.code)) return;
+    if (isTyping(event) || !HANDLED.has(event.code)) return;
     event.preventDefault();
     down.delete(event.code);
   };

@@ -2,32 +2,606 @@
 import { CONFIG, TITLE } from './config.js';
 import { createBot } from './bot.js';
 import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
+import { DEFAULT_HEAD_ID, loadHeads } from './heads.js';
 import { createKeyboardInput } from './input.js';
 import { createLoop } from './loop.js';
+import { createOnline, isValidCode, normalizeCode } from './online.js';
 import { createRenderer } from './render.js';
+import { createTouchInput } from './touch.js';
 import { createUI } from './ui.js';
 
+const STORAGE_KEY = 'hornets.device';
+const HEADS_STORAGE_KEY = 'hornets.heads';
+const IDLE_INPUT = { left: false, right: false, jump: false, kick: false };
+const SNAPSHOT_MS = 1000 / CONFIG.online.snapshotHz;
+const SNAPSHOT_EVERY_TICKS = Math.max(
+  1,
+  Math.round(CONFIG.loop.ticksPerSecond / CONFIG.online.snapshotHz),
+);
+const heads = await loadHeads();
+
+function detectDevice() {
+  const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  const coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
+  return touch || coarse ? 'mobile' : 'desktop';
+}
+
+function storedDevice() {
+  try {
+    const value = localStorage.getItem(STORAGE_KEY);
+    return value === 'mobile' || value === 'desktop' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const detected = detectDevice();
+let device = storedDevice();
+let deviceScreen = device === null;
+document.body.dataset.device = device || detected;
+
+function storedHeadIndex(playerIndex, fallbackId) {
+  try {
+    const data = JSON.parse(localStorage.getItem(HEADS_STORAGE_KEY) || '{}');
+    const id = data && data[playerIndex === 0 ? 'p1' : 'p2'];
+    const found = heads.findIndex((head) => head.id === id);
+    if (found >= 0) return found;
+  } catch {
+    // Private mode: fall through to the default.
+  }
+  const fallback = heads.findIndex((head) => head.id === fallbackId);
+  return fallback >= 0 ? fallback : 0;
+}
+
 const canvas = document.getElementById('game');
-const renderer = createRenderer(canvas);
+const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
+const touch = createTouchInput(document.getElementById('touch-controls'));
 
 document.title = TITLE;
 document.getElementById('menu-title').textContent = TITLE;
 
 let prev = null;
 let curr = createMatch();
-let lastPhase = null;
+let currentScreen;
 let bot = null;
 let lastMode = 'local';
 let lastDifficulty = CONFIG.bot.defaultDifficulty;
+let lastHeads = null;
+let pickMode = null;
+let pickDifficulty = CONFIG.bot.defaultDifficulty;
+let picks = [storedHeadIndex(0, DEFAULT_HEAD_ID), storedHeadIndex(1, 'head2')];
+let ready = [false, false];
 let matchCount = 0;
+let pausedForPortrait = false;
 
-function startMatch(mode = lastMode, difficulty = lastDifficulty) {
+let online = null;
+let onlineRole = null;
+let onlineScreen = null;
+let onlineCode = null;
+let onlinePing = null;
+let guestInMatch = false;
+let hostSnapshotSeq = 0;
+let snapshotTicks = 0;
+let guestSnaps = [];
+let guestLastSeq = -1;
+let remoteInput = { ...IDLE_INPUT };
+let remoteJumpLatch = false;
+let remoteKickLatch = false;
+let lastSentGuestInput = null;
+let rematchVotes = { host: false, guest: false };
+
+const portraitQuery = window.matchMedia ? window.matchMedia('(orientation: portrait)') : null;
+
+function chooseDevice(value) {
+  device = value === 'mobile' ? 'mobile' : 'desktop';
+  try {
+    localStorage.setItem(STORAGE_KEY, device);
+  } catch {
+    // Private mode: the choice simply is not remembered.
+  }
+  deviceScreen = false;
+  document.body.dataset.device = device;
+  ui.setDevice(device);
+  sync();
+  updateOrientation();
+}
+
+const ui = createUI({
+  onStart: openHeads,
+  onRematch: requestRematch,
+  onResume: resume,
+  onMenu: toMenu,
+  onChooseDevice: chooseDevice,
+  onPickHead: (playerIndex, headIndex) => {
+    if (!pickMode) return;
+    const player = pickMode === 'local' ? playerIndex : 0;
+    picks[player] = headIndex;
+    ready[player] = false;
+    refreshHeads();
+  },
+  onBack: closeHeads,
+  onConfirmHeads: confirmHeads,
+  onOnlineCreate: createOnlineRoom,
+  onOnlineJoin: openJoinScreen,
+  onJoinSubmit: submitJoinCode,
+  onJoinBack: closeOnlineUi,
+  onOnlineCancel: closeOnlineUi,
+  heads,
+});
+
+online = createOnline({
+  onRoomCode: handleRoomCode,
+  onReady: handleOnlineReady,
+  onError: handleOnlineError,
+  onDisconnected: handleOnlineDisconnected,
+  onSnapshot: handleSnapshot,
+  onRemoteInput: handleRemoteInput,
+  onPing: handlePing,
+  onRemoteRematch: handleRemoteRematch,
+});
+
+function myHeadId() {
+  return heads[picks[0]]?.id || DEFAULT_HEAD_ID;
+}
+
+function validHeadId(id) {
+  return heads.find((head) => head.id === id)?.id || DEFAULT_HEAD_ID;
+}
+
+function updateOnlineHud() {
+  ui.setOnlineHud({
+    visible: Boolean(onlineRole),
+    code: onlineCode,
+    ping: onlinePing,
+  });
+}
+
+function showOnline(info) {
+  onlineScreen = { kind: 'online', ...info };
+  ui.setOnline(onlineScreen);
+  updateOnlineHud();
+  sync();
+}
+
+function resetOnlineState() {
+  if (online) online.close();
+  onlineRole = null;
+  onlineScreen = null;
+  onlineCode = null;
+  onlinePing = null;
+  guestInMatch = false;
+  guestSnaps = [];
+  guestLastSeq = -1;
+  hostSnapshotSeq = 0;
+  snapshotTicks = 0;
+  remoteInput = { ...IDLE_INPUT };
+  remoteJumpLatch = false;
+  remoteKickLatch = false;
+  lastSentGuestInput = null;
+  rematchVotes = { host: false, guest: false };
+  ui.setJoinError('');
+  updateOnlineHud();
+}
+
+function closeOnlineUi() {
+  resetOnlineState();
+  releaseInputs();
+  if (curr.mode === 'online' || curr.phase !== 'menu') {
+    curr = createMatch();
+    prev = null;
+    pickMode = null;
+  }
+  sync();
+}
+
+function openJoinScreen() {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
+  releaseInputs();
+  pickMode = null;
+  resetOnlineState();
+  onlineScreen = { kind: 'join' };
+  sync();
+}
+
+function submitJoinCode(raw) {
+  const code = normalizeCode(raw);
+  if (!isValidCode(code)) {
+    ui.setJoinError(
+      `Codes are ${CONFIG.online.roomCodeLength} characters and never use O, 0, I or 1.`,
+    );
+    return;
+  }
+  ui.setJoinError('');
+  onlineRole = 'guest';
+  onlineCode = code;
+  onlinePing = null;
+  guestInMatch = false;
+  guestSnaps = [];
+  guestLastSeq = -1;
+  rematchVotes = { host: false, guest: false };
+  onlineScreen = {
+    kind: 'online',
+    title: 'Joining Room',
+    code,
+    status: 'Connecting to the host...',
+    cancelLabel: 'Cancel',
+  };
+  ui.setOnline(onlineScreen);
+  updateOnlineHud();
+  sync();
+  online.joinRoom(code, myHeadId());
+}
+
+function createOnlineRoom() {
+  if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
+  releaseInputs();
+  pickMode = null;
+  resetOnlineState();
+  onlineRole = 'host';
+  rematchVotes = { host: false, guest: false };
+  onlineScreen = {
+    kind: 'online',
+    title: 'Create Room',
+    code: null,
+    status: 'Reserving a room code...',
+    cancelLabel: 'Cancel',
+  };
+  ui.setOnline(onlineScreen);
+  updateOnlineHud();
+  sync();
+  online.createRoom(myHeadId());
+}
+
+function handleRoomCode(code) {
+  onlineCode = code;
+  onlineRole = 'host';
+  showOnline({
+    title: 'Room Ready',
+    code,
+    status: 'Share this code with your opponent. Waiting for them to join...',
+    cancelLabel: 'Cancel',
+  });
+}
+
+function handleOnlineReady(info) {
+  if (info.role === 'host') {
+    const hostHead = validHeadId(myHeadId());
+    const guestHead = validHeadId(info.head);
+    onlineRole = 'host';
+    startOnlineMatch([hostHead, guestHead], true);
+  } else {
+    onlineRole = 'guest';
+    onlineScreen = {
+      kind: 'online',
+      title: 'Connected',
+      code: onlineCode,
+      status: 'Connected! Waiting for the host to start the match...',
+      cancelLabel: 'Leave',
+    };
+    ui.setOnline(onlineScreen);
+    updateOnlineHud();
+    sync();
+  }
+}
+
+function handleOnlineError(message) {
+  const keepCode = onlineCode;
+  onlineRole = null;
+  onlinePing = null;
+  guestInMatch = false;
+  guestSnaps = [];
+  guestLastSeq = -1;
+  releaseInputs();
+  if (onlineScreen?.kind === 'join') {
+    ui.setJoinError(message);
+    updateOnlineHud();
+    return;
+  }
+  onlineScreen = {
+    kind: 'online',
+    title: 'Online problem',
+    code: keepCode,
+    status: '',
+    error: message,
+    cancelLabel: 'Back to menu',
+  };
+  ui.setOnline(onlineScreen);
+  updateOnlineHud();
+  sync();
+}
+
+function handleOnlineDisconnected(message) {
+  onlineRole = null;
+  onlinePing = null;
+  onlineCode = null;
+  onlineScreen = null;
+  guestInMatch = false;
+  guestSnaps = [];
+  guestLastSeq = -1;
+  rematchVotes = { host: false, guest: false };
+  bot = null;
+  prev = null;
+  curr = createMatch();
+  pickMode = null;
+  pausedForPortrait = false;
+  releaseInputs();
+  onlineScreen = {
+    kind: 'online',
+    title: 'Disconnected',
+    code: null,
+    status: '',
+    error: message,
+    cancelLabel: 'Back to menu',
+  };
+  ui.setOnline(onlineScreen);
+  updateOnlineHud();
+  sync();
+  updateOrientation();
+}
+
+function handlePing(ms) {
+  onlinePing = ms;
+  updateOnlineHud();
+}
+
+function handleRemoteInput(input) {
+  if (input.jump && !remoteInput.jump) remoteJumpLatch = true;
+  if (input.kick && !remoteInput.kick) remoteKickLatch = true;
+  remoteInput = {
+    left: Boolean(input.left),
+    right: Boolean(input.right),
+    jump: Boolean(input.jump),
+    kick: Boolean(input.kick),
+  };
+}
+
+function consumeRemoteInput() {
+  const input = {
+    left: remoteInput.left,
+    right: remoteInput.right,
+    jump: remoteInput.jump || remoteJumpLatch,
+    kick: remoteInput.kick || remoteKickLatch,
+  };
+  remoteJumpLatch = false;
+  remoteKickLatch = false;
+  return input;
+}
+
+function sendGuestInput(input, force = false) {
+  if (onlineRole !== 'guest' || !guestInMatch) return;
+  const next = {
+    left: Boolean(input.left),
+    right: Boolean(input.right),
+    jump: Boolean(input.jump),
+    kick: Boolean(input.kick),
+  };
+  if (
+    !force &&
+    lastSentGuestInput &&
+    next.left === lastSentGuestInput.left &&
+    next.right === lastSentGuestInput.right &&
+    next.jump === lastSentGuestInput.jump &&
+    next.kick === lastSentGuestInput.kick
+  ) {
+    return;
+  }
+  lastSentGuestInput = next;
+  online.sendInput(next);
+}
+
+function sendHostSnapshot() {
+  if (onlineRole !== 'host' || curr.mode !== 'online') return;
+  hostSnapshotSeq += 1;
+  online.sendSnapshot(hostSnapshotSeq, curr);
+}
+
+function startOnlineMatch(headIds, freshSession) {
+  if (freshSession) {
+    hostSnapshotSeq = 0;
+    snapshotTicks = 0;
+  }
+  lastMode = 'online';
+  lastHeads = headIds;
+  bot = null;
+  prev = null;
+  curr = createMatch({
+    phase: 'kickoff',
+    mode: 'online',
+    heads: headIds,
+  });
+  pausedForPortrait = false;
+  guestInMatch = false;
+  guestSnaps = [];
+  guestLastSeq = -1;
+  rematchVotes = { host: false, guest: false };
+  remoteInput = { ...IDLE_INPUT };
+  remoteJumpLatch = false;
+  remoteKickLatch = false;
+  lastSentGuestInput = null;
+  input.clear();
+  touch.clear();
+  onlineScreen = null;
+  ui.setRematchState();
+  updateOnlineHud();
+  sync();
+  updateOrientation();
+  sendHostSnapshot();
+}
+
+function handleSnapshot(seq, state) {
+  if (onlineRole !== 'guest') return;
+  if (seq <= guestLastSeq) return;
+  guestLastSeq = seq;
+  guestInMatch = true;
+  if (state.phase !== 'gameover' && (rematchVotes.host || rematchVotes.guest)) {
+    rematchVotes = { host: false, guest: false };
+  }
+  const snapshot = { seq, state, t: performance.now() };
+  guestSnaps.push(snapshot);
+  if (guestSnaps.length > 10) guestSnaps.shift();
+  curr = state;
+  prev = state;
+  if (onlineScreen) onlineScreen = null;
+  sync();
+}
+
+function updateRematchUi() {
+  if (onlineRole !== 'host' && onlineRole !== 'guest') {
+    ui.setRematchState();
+    return;
+  }
+  const localVoted = onlineRole === 'host' ? rematchVotes.host : rematchVotes.guest;
+  const remoteVoted = onlineRole === 'host' ? rematchVotes.guest : rematchVotes.host;
+  let note = '';
+  if (rematchVotes.host && rematchVotes.guest) note = 'Both ready — starting rematch...';
+  else if (localVoted) note = 'Waiting for opponent...';
+  else if (remoteVoted) {
+    note = onlineRole === 'host' ? 'Opponent wants a rematch.' : 'Host wants a rematch.';
+  }
+  ui.setRematchState({ disabled: localVoted, note });
+}
+
+function maybeStartOnlineRematch() {
+  if (onlineRole !== 'host') return;
+  if (!(rematchVotes.host && rematchVotes.guest)) return;
+  const headIds = [
+    curr.players?.[0]?.head || DEFAULT_HEAD_ID,
+    curr.players?.[1]?.head || DEFAULT_HEAD_ID,
+  ];
+  rematchVotes = { host: false, guest: false };
+  startOnlineMatch(headIds, false);
+}
+
+function handleRemoteRematch() {
+  if (onlineRole === 'host') {
+    rematchVotes.guest = true;
+    updateRematchUi();
+    maybeStartOnlineRematch();
+  } else if (onlineRole === 'guest') {
+    rematchVotes.host = true;
+    updateRematchUi();
+  }
+}
+
+function requestRematch() {
+  if (onlineRole === 'host' || onlineRole === 'guest') {
+    if (curr.mode !== 'online' || curr.phase !== 'gameover') return;
+    if (onlineRole === 'host') rematchVotes.host = true;
+    else rematchVotes.guest = true;
+    online.sendRematch();
+    updateRematchUi();
+    if (onlineRole === 'host') maybeStartOnlineRematch();
+    return;
+  }
+  startMatch(lastMode, lastDifficulty, lastHeads);
+}
+
+function refreshHeads() {
+  if (!pickMode) return;
+  ui.setHeads({ mode: pickMode, picks, ready });
+}
+
+function openHeads(mode, difficulty = lastDifficulty) {
+  if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
+  if (device === 'mobile' && mode === 'local') mode = 'bot';
+  pickMode = mode === 'local' ? 'local' : 'bot';
+  pickDifficulty = difficulty;
+  ready = [false, false];
+  input.clear();
+  touch.clear();
+  refreshHeads();
+  sync();
+}
+
+function closeHeads() {
+  if (!pickMode) return;
+  pickMode = null;
+  ready = [false, false];
+  input.clear();
+  touch.clear();
+  sync();
+}
+
+function changeHead(playerIndex, delta) {
+  if (!pickMode || !heads.length) return;
+  const player = pickMode === 'local' ? playerIndex : 0;
+  picks[player] = (picks[player] + delta + heads.length) % heads.length;
+  ready[player] = false;
+  refreshHeads();
+}
+
+function toggleHeadReady(playerIndex) {
+  if (pickMode !== 'local') return;
+  ready[playerIndex] = !ready[playerIndex];
+  refreshHeads();
+  if (ready[0] && ready[1]) confirmHeads();
+}
+
+function botHeadId(playerHeadId) {
+  const others = heads.filter((head) => head.id !== playerHeadId);
+  const pool = others.length ? others : heads;
+  return pool[Math.floor(Math.random() * pool.length)]?.id || playerHeadId;
+}
+
+function confirmHeads() {
+  if (!pickMode) return;
+  if (pickMode === 'local' && !(ready[0] && ready[1])) return;
+  const mode = pickMode;
+  const p1 = heads[picks[0]]?.id || DEFAULT_HEAD_ID;
+  const p2 =
+    mode === 'bot' ? botHeadId(p1) : heads[picks[1]]?.id || DEFAULT_HEAD_ID;
+  try {
+    localStorage.setItem(
+      HEADS_STORAGE_KEY,
+      JSON.stringify({
+        p1: heads[picks[0]]?.id || DEFAULT_HEAD_ID,
+        p2: heads[picks[1]]?.id || DEFAULT_HEAD_ID,
+      }),
+    );
+  } catch {
+    // Private mode: the choice simply is not remembered.
+  }
+  pickMode = null;
+  ready = [false, false];
+  startMatch(mode, pickDifficulty, [p1, p2]);
+}
+
+function screenFor() {
+  if (deviceScreen) return 'device';
+  if (pickMode) return 'heads';
+  if (onlineScreen) return onlineScreen.kind === 'join' ? 'join' : 'online';
+  if (curr.phase === 'menu') return 'menu';
+  if (curr.phase === 'paused') return 'pause';
+  if (curr.phase === 'gameover') return 'end';
+  return null;
+}
+
+function sync() {
+  const screen = screenFor();
+  document.body.classList.toggle('is-playing', screen === null && device === 'mobile');
+  if (screen === currentScreen) return;
+  currentScreen = screen;
+  ui.setScreen(screen, curr, {
+    onlineGuest: onlineRole === 'guest' && curr.mode === 'online',
+    localIndex: onlineRole === 'guest' ? 1 : onlineRole === 'host' ? 0 : null,
+  });
+}
+
+function startMatch(mode = lastMode, difficulty = lastDifficulty, headIds = lastHeads) {
+  if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
+  // One phone has one set of buttons, so mobile is always vs the bot.
+  if (device === 'mobile' && mode === 'local') mode = 'bot';
   lastMode = mode;
   lastDifficulty = difficulty;
+  if (Array.isArray(headIds) && headIds.length === 2) lastHeads = headIds;
   matchCount += 1;
-  curr = createMatch({ phase: 'kickoff', mode, botDifficulty: difficulty });
+  curr = createMatch({
+    phase: 'kickoff',
+    mode,
+    botDifficulty: difficulty,
+    heads: lastHeads || undefined,
+  });
   bot =
     mode === 'bot'
       ? createBot({
@@ -37,67 +611,163 @@ function startMatch(mode = lastMode, difficulty = lastDifficulty) {
         })
       : null;
   prev = null;
-  lastPhase = null;
+  pausedForPortrait = false;
   input.clear();
+  touch.clear();
   sync();
+  updateOrientation();
 }
 
 function toMenu() {
+  resetOnlineState();
   curr = createMatch();
+  pickMode = null;
+  ready = [false, false];
   bot = null;
   prev = null;
-  lastPhase = null;
+  pausedForPortrait = false;
   input.clear();
+  touch.clear();
   sync();
 }
 
 function resume() {
+  if (onlineRole === 'guest') return;
   curr = resumeMatch(curr);
   input.clear();
+  touch.clear();
+  prev = curr;
+  if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
   sync();
 }
 
-const ui = createUI({
-  onStart: (mode, difficulty) => startMatch(mode, difficulty),
-  onRematch: () => startMatch(lastMode, lastDifficulty),
-  onResume: resume,
-  onMenu: toMenu,
-});
+function isPortraitBlocked() {
+  const portrait = portraitQuery ? portraitQuery.matches : window.innerHeight > window.innerWidth;
+  return device === 'mobile' && !deviceScreen && portrait;
+}
 
-function sync() {
-  if (curr.phase === lastPhase) return;
-  lastPhase = curr.phase;
-  const screen =
-    curr.phase === 'menu'
-      ? 'menu'
-      : curr.phase === 'paused'
-        ? 'pause'
-        : curr.phase === 'gameover'
-          ? 'end'
-          : null;
-  ui.setScreen(screen, curr);
+function updateOrientation() {
+  const blocked = isPortraitBlocked();
+  document.body.classList.toggle('is-portrait-blocked', blocked);
+  document.getElementById('rotate').hidden = !blocked;
+
+  if (blocked && !pausedForPortrait) {
+    if (onlineRole === 'guest') {
+      pausedForPortrait = Boolean(guestInMatch);
+      releaseInputs();
+      if (guestInMatch) sendGuestInput(IDLE_INPUT, true);
+      return;
+    }
+    const paused = pauseMatch(curr);
+    if (paused !== curr) {
+      pausedForPortrait = true;
+      curr = paused;
+      prev = curr;
+      if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
+      sync();
+    }
+  } else if (!blocked && pausedForPortrait) {
+    pausedForPortrait = false;
+    if (onlineRole === 'guest') return;
+    if (curr.phase === 'paused') resume();
+  }
+}
+
+function readInputs() {
+  const inputs = input.read();
+  const t = touch.read();
+  inputs[0] = {
+    left: inputs[0].left || t.left,
+    right: inputs[0].right || t.right,
+    jump: inputs[0].jump || t.jump,
+    kick: inputs[0].kick || t.kick,
+  };
+  return inputs;
+}
+
+function releaseInputs() {
+  input.clear();
+  touch.clear();
 }
 
 function autoPause() {
+  if (onlineRole === 'guest') {
+    releaseInputs();
+    if (guestInMatch) sendGuestInput(IDLE_INPUT, true);
+    return;
+  }
   const paused = pauseMatch(curr);
+  releaseInputs();
   if (paused === curr) return;
   curr = paused;
   prev = curr;
+  if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
   sync();
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.repeat) return;
+  if (event.repeat || deviceScreen) return;
 
-  const escape = event.code === 'Escape' || event.key === 'Escape';
-  const confirm =
-    event.code === 'Enter' ||
-    event.code === 'Space' ||
-    event.key === 'Enter' ||
-    event.key === ' ' ||
-    event.key === 'Spacebar';
+  const code = event.code || '';
+  const escape = code === 'Escape' || event.key === 'Escape';
+  const isSpace = code === 'Space' || event.key === ' ' || event.key === 'Spacebar';
+  const isEnter = code === 'Enter' || event.key === 'Enter';
+  const confirm = isEnter || isSpace;
+
+  if (onlineScreen) {
+    if (escape) {
+      event.preventDefault();
+      closeOnlineUi();
+    }
+    return;
+  }
+
+  if (pickMode) {
+    if (escape) {
+      event.preventDefault();
+      closeHeads();
+      return;
+    }
+    if (pickMode === 'bot') {
+      if (code === 'KeyA' || code === 'ArrowLeft') {
+        event.preventDefault();
+        changeHead(0, -1);
+      } else if (code === 'KeyD' || code === 'ArrowRight') {
+        event.preventDefault();
+        changeHead(0, 1);
+      } else if (confirm) {
+        event.preventDefault();
+        confirmHeads();
+      }
+      return;
+    }
+    if (code === 'KeyA') {
+      event.preventDefault();
+      changeHead(0, -1);
+    } else if (code === 'KeyD') {
+      event.preventDefault();
+      changeHead(0, 1);
+    } else if (isSpace) {
+      event.preventDefault();
+      toggleHeadReady(0);
+    } else if (code === 'ArrowLeft') {
+      event.preventDefault();
+      changeHead(1, -1);
+    } else if (code === 'ArrowRight') {
+      event.preventDefault();
+      changeHead(1, 1);
+    } else if (isEnter) {
+      event.preventDefault();
+      toggleHeadReady(1);
+    }
+    return;
+  }
 
   if (escape) {
+    if (onlineRole === 'guest') {
+      event.preventDefault();
+      return;
+    }
     if (curr.phase === 'paused') {
       event.preventDefault();
       resume();
@@ -105,8 +775,10 @@ window.addEventListener('keydown', (event) => {
       const paused = pauseMatch(curr);
       if (paused !== curr) {
         event.preventDefault();
+        pausedForPortrait = false;
         curr = paused;
         prev = curr;
+        if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
         sync();
       }
     }
@@ -118,7 +790,11 @@ window.addEventListener('keydown', (event) => {
   if (event.target instanceof Element && event.target.closest('button')) return;
   if (curr.phase === 'menu' || curr.phase === 'gameover') {
     event.preventDefault();
-    startMatch(curr.phase === 'gameover' ? lastMode : 'local', lastDifficulty);
+    if (curr.phase === 'gameover') {
+      requestRematch();
+    } else {
+      openHeads(device === 'mobile' ? 'bot' : 'local', lastDifficulty);
+    }
   } else if (curr.phase === 'paused') {
     event.preventDefault();
     resume();
@@ -126,31 +802,114 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('blur', autoPause);
+window.addEventListener('pagehide', autoPause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) autoPause();
 });
+window.addEventListener('resize', updateOrientation);
+window.addEventListener('orientationchange', updateOrientation);
+if (portraitQuery && portraitQuery.addEventListener) {
+  portraitQuery.addEventListener('change', updateOrientation);
+}
+document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+function drawGuestFrame() {
+  if (!guestSnaps.length) {
+    renderer.draw(prev, curr, 0);
+    return;
+  }
+  const last = guestSnaps[guestSnaps.length - 1];
+  if (guestSnaps.length === 1) {
+    renderer.draw(last.state, last.state, 0);
+    return;
+  }
+  const renderTime = performance.now() - SNAPSHOT_MS * 1.25;
+  while (guestSnaps.length > 2 && guestSnaps[1].t <= renderTime) guestSnaps.shift();
+  const a = guestSnaps[0];
+  const b = guestSnaps[1];
+  if (renderTime >= b.t) {
+    const prevSnap = guestSnaps[guestSnaps.length - 2];
+    const lastSnap = guestSnaps[guestSnaps.length - 1];
+    renderer.draw(prevSnap.state, lastSnap.state, 1);
+    return;
+  }
+  const span = Math.max(1, b.t - a.t);
+  const t = Math.max(0, Math.min(1, (renderTime - a.t) / span));
+  renderer.draw(a.state, b.state, t);
+}
 
 const loop = createLoop({
   ticksPerSecond: CONFIG.loop.ticksPerSecond,
   maxFrameSeconds: CONFIG.loop.maxFrameSeconds,
   maxStepsPerFrame: CONFIG.loop.maxStepsPerFrame,
   onStep() {
-    const inputs = input.read();
+    if (onlineRole === 'guest' && guestInMatch) {
+      const guestInputs = readInputs();
+      sendGuestInput(guestInputs[0]);
+      return;
+    }
+    const inputs = readInputs();
     if (bot && curr.phase !== 'paused' && curr.phase !== 'menu' && curr.phase !== 'gameover') {
       inputs[1] = bot.input(curr);
+    } else if (onlineRole === 'host' && curr.mode === 'online') {
+      inputs[1] = consumeRemoteInput();
     }
     prev = curr;
     curr = advance(curr, inputs);
     for (const warning of curr.warnings) console.warn(`[hornets] ${warning}`);
+    if (onlineRole === 'host' && curr.mode === 'online') {
+      snapshotTicks += 1;
+      if (snapshotTicks >= SNAPSHOT_EVERY_TICKS) {
+        snapshotTicks = 0;
+        sendHostSnapshot();
+      }
+    }
     sync();
   },
   onRender(alpha) {
+    if (onlineRole === 'guest' && guestInMatch) {
+      drawGuestFrame();
+      return;
+    }
     renderer.draw(prev, curr, alpha);
   },
 });
 
+ui.setDevice(device || detected);
 sync();
+updateOrientation();
 loop.start();
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+  const checkForUpdate = async () => {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update();
+    } catch {
+      // Update checks are best effort; next navigation checks again.
+    }
+  };
+  navigator.serviceWorker
+    .register('./sw.js', { scope: './', updateViaCache: 'none' })
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.serviceWorker.controller) {
+      checkForUpdate();
+    }
+  });
+}
+
+registerServiceWorker();
 
 // Dev helpers, only available with ?debug=1. Handy for fast-forwarding a match
 // while checking phases and overlays in a real browser.
@@ -161,13 +920,14 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     },
     tick(count = 1) {
       for (let i = 0; i < count; i += 1) {
-        const inputs = input.read();
+        const inputs = readInputs();
         if (bot && curr.phase !== 'paused' && curr.phase !== 'menu' && curr.phase !== 'gameover') {
           inputs[1] = bot.input(curr);
         }
         prev = curr;
         curr = advance(curr, inputs);
       }
+      if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
       sync();
       return this.state();
     },

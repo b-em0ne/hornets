@@ -19,14 +19,16 @@ export const TIMING = Object.freeze({
 export function createMatch(options = {}) {
   const phase = options.phase || PHASES.MENU;
   const bot = options.mode === 'bot';
+  const mode = bot ? 'bot' : options.mode === 'online' ? 'online' : 'local';
   return createMatchState({
     phase,
     phaseTicks: phase === PHASES.KICKOFF ? KICKOFF_TICKS : 0,
     clockTicks: DURATION_TICKS,
-    mode: bot ? 'bot' : 'local',
+    mode,
     botDifficulty: bot
       ? options.botDifficulty || CONFIG.bot.defaultDifficulty
       : null,
+    heads: options.heads,
   });
 }
 

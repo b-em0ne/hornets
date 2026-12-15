@@ -1,5 +1,6 @@
 // Canvas rendering only. Reads state, never mutates it, never runs rules.
 import { CONFIG } from './config.js';
+import { DEFAULT_HEAD_ID } from './heads.js';
 import { clamp, lerp } from './math.js';
 
 const C = CONFIG;
@@ -12,6 +13,13 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const HEAD_ART_SIZE = 96;
+const ART_SOURCES = {
+  background: './assets/background.png',
+  ground: './assets/ground.png',
+  shoe: './assets/shoe.png',
+  ball: './assets/ball.png',
+};
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -45,20 +53,64 @@ export function interpolatePlayer(prevP, p, t) {
   };
 }
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, heads = []) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  const art = {};
+  for (const [key, src] of Object.entries(ART_SOURCES)) {
+    const img = new Image();
+    img.src = src;
+    art[key] = img;
+  }
+  const headArt = new Map();
+  for (const head of heads) {
+    if (!head || !head.id) continue;
+    const img = new Image();
+    img.src = head.imageUrl;
+    headArt.set(head.id, {
+      img,
+      scale: Number.isFinite(head.scale) && head.scale > 0 ? head.scale : 1,
+      offset: { x: head.offset?.x || 0, y: head.offset?.y || 0 },
+    });
+  }
+  const defaultHead = headArt.get(DEFAULT_HEAD_ID) || headArt.values().next().value || null;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const imageReady = (img) => Boolean(img && img.complete && img.naturalWidth > 0);
+
+  function drawFit(img, x, y, w, h, cover = false) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    if (!iw || !ih) return false;
+    if (cover) {
+      const s = Math.max(w / iw, h / ih);
+      const sw = w / s;
+      const sh = h / s;
+      ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+    } else {
+      const s = Math.min(w / iw, h / ih);
+      const dw = iw * s;
+      const dh = ih * s;
+      ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+    return true;
+  }
 
   const view = { w: 0, h: 0, dpr: 1, scale: 1, ox: 0, oy: 0 };
 
   function resize() {
-    const w = window.innerWidth || W;
-    const h = window.innerHeight || H;
+    // The canvas fills its stage, which is smaller than the window on mobile
+    // (the touch bar sits below it), so measure the element, not the window.
+    const w = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || W));
+    const h = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || H));
     const dpr = Math.min(window.devicePixelRatio || 1, C.render.dprCap);
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
+    // Resizing the backing store resets context state.
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const viewW = W + DEPTH * 2;
     view.w = w;
     view.h = h;
@@ -69,6 +121,10 @@ export function createRenderer(canvas) {
   }
 
   function drawSky() {
+    if (imageReady(art.background)) {
+      drawFit(art.background, -DEPTH, 0, W + DEPTH * 2, H, true);
+      return;
+    }
     const sky = ctx.createLinearGradient(0, 0, 0, G);
     sky.addColorStop(0, COL.skyTop);
     sky.addColorStop(1, COL.skyBottom);
@@ -77,6 +133,10 @@ export function createRenderer(canvas) {
   }
 
   function drawGround() {
+    if (imageReady(art.ground)) {
+      drawFit(art.ground, -DEPTH, G, W + DEPTH * 2, H - G, true);
+      return;
+    }
     ctx.fillStyle = COL.ground;
     ctx.fillRect(-DEPTH, G, W + DEPTH * 2, H - G);
     ctx.fillStyle = COL.groundEdge;
@@ -155,9 +215,14 @@ export function createRenderer(canvas) {
     ctx.globalAlpha = 1;
   }
 
-  function drawBall(x, y) {
+  function drawBall(x, y, image) {
     const r = C.ball.radius;
     drawShadow(x, y, r, G - r - y);
+
+    if (imageReady(image)) {
+      drawFit(image, x - r, y - r, r * 2, r * 2);
+      return;
+    }
 
     ctx.fillStyle = COL.ball;
     ctx.beginPath();
@@ -183,10 +248,78 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawPlayer(player, color, dark) {
-    const r = C.player.radius;
-    drawShadow(player.x, player.y, r, G - r - player.y);
+  function shoePose(player) {
+    const k = C.player;
+    const s = clamp(player.foot.swing || 0, 0, 1);
+    const restR = Math.hypot(k.shoeOffsetX, k.shoeOffsetY);
+    const kickR = Math.hypot(k.shoeKickX, k.shoeKickY);
+    const restA = Math.atan2(k.shoeOffsetY, k.shoeOffsetX);
+    const kickA = Math.atan2(k.shoeKickY, k.shoeKickX);
+    const angle = lerp(restA, kickA, s);
+    const reach = lerp(restR, kickR, s);
+    return {
+      x: player.x + player.facing * Math.cos(angle) * reach,
+      y: player.y + Math.sin(angle) * reach,
+      tilt: -player.facing * s * (Math.PI / 2),
+    };
+  }
 
+  function drawShoe(player, color, dark, image) {
+    const pose = shoePose(player);
+    const scale = C.player.shoeArtScale;
+    const w = (C.player.footHalfWidth + 3) * 2 * scale;
+    const h = (C.player.footHalfHeight + 3) * 2 * scale;
+    if (imageReady(image)) {
+      ctx.save();
+      ctx.translate(pose.x, pose.y);
+      ctx.rotate(pose.tilt);
+      ctx.scale(player.facing, 1);
+      drawFit(image, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(
+      pose.x,
+      pose.y,
+      (C.player.footHalfWidth + 3) * scale,
+      (C.player.footHalfHeight + 3) * scale,
+      pose.tilt,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(
+      pose.x,
+      pose.y,
+      C.player.footHalfWidth * scale,
+      C.player.footHalfHeight * scale,
+      pose.tilt,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
+  function drawHead(player, color, dark, head) {
+    const image = head?.img;
+    if (imageReady(image)) {
+      const size = HEAD_ART_SIZE * (head.scale || 1);
+      const offset = head.offset || { x: 0, y: 0 };
+      ctx.save();
+      // Keep the drawn head's bottom on the hitbox bottom so the shoe still
+      // peeks out below it. Offset is in facing-local logical pixels.
+      ctx.translate(player.x, player.y + C.player.radius - HEAD_ART_SIZE / 2);
+      ctx.scale(player.facing, 1);
+      ctx.translate(offset.x, offset.y);
+      drawFit(image, -size / 2, -size / 2, size, size);
+      ctx.restore();
+      return;
+    }
+    const r = C.player.radius;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
@@ -194,35 +327,6 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = dark;
     ctx.lineWidth = 4;
     ctx.stroke();
-
-    // The shoe is drawn after the head so the kick is visible in front of the
-    // face at eye level instead of disappearing behind the head. It lies flat
-    // at rest and stands up as it swings, so the kick reads as a raised boot.
-    const footTilt = -player.facing * (player.foot.swing || 0) * (Math.PI / 2);
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    ctx.ellipse(
-      player.foot.x,
-      player.foot.y,
-      C.player.footHalfWidth + 3,
-      C.player.footHalfHeight + 3,
-      footTilt,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(
-      player.foot.x,
-      player.foot.y,
-      C.player.footHalfWidth,
-      C.player.footHalfHeight,
-      footTilt,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
 
     const eyeShift = player.facing * 4;
     const eyeY = player.y - 7;
@@ -237,6 +341,19 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(player.x + eyeShift, player.y + 9, 7, 0.15, Math.PI - 0.15);
     ctx.stroke();
+  }
+
+  function drawPlayer(player, color, dark, head, shoeImage) {
+    const r = C.player.radius;
+    drawShadow(player.x, player.y, r, G - r - player.y);
+
+    // Idle/walking/jumping: shoe then head, so the shoe sits behind the face.
+    // Kicking: once the boot is raised, draw it after the head so its sole is
+    // in front of the face, exactly like the old kick pose.
+    const inFront = (player.foot.swing || 0) > C.player.shoeFrontSwing;
+    if (!inFront) drawShoe(player, color, dark, shoeImage);
+    drawHead(player, color, dark, head);
+    if (inFront) drawShoe(player, color, dark, shoeImage);
   }
 
   function drawHud(state) {
@@ -325,10 +442,12 @@ export function createRenderer(canvas) {
 
     drawSky();
     drawGround();
-    drawPockets();
+    // The background art already paints both goals; only draw the vector
+    // pocket/net when it is missing (fallback mode).
+    if (!imageReady(art.background)) drawPockets();
     drawWallsAndLines();
 
-    drawBall(ballX, ballY);
+    drawBall(ballX, ballY, art.ball);
 
     const colors = [
       [COL.p1, COL.p1Dark],
@@ -337,7 +456,8 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 2; i += 1) {
       const p = curr.players[i];
       const prevP = samePhase ? prev.players[i] : p;
-      drawPlayer(interpolatePlayer(prevP, p, t), colors[i][0], colors[i][1]);
+      const head = headArt.get(p.head) || defaultHead;
+      drawPlayer(interpolatePlayer(prevP, p, t), colors[i][0], colors[i][1], head, art.shoe);
     }
 
     drawHud(curr);
@@ -349,6 +469,7 @@ export function createRenderer(canvas) {
   resize();
   window.addEventListener('resize', resize);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvas);
 
   return { draw, resize };
 }

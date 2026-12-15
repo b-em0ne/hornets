@@ -1,0 +1,16 @@
+[
+  {
+    "id": "head1",
+    "name": "Head 1",
+    "image": "head1.png",
+    "scale": 1,
+    "offset": { "x": 0, "y": 0 }
+  },
+  {
+    "id": "head2",
+    "name": "Head 2",
+    "image": "head2.png",
+    "scale": 1,
+    "offset": { "x": 0, "y": 0 }
+  }
+]

@@ -2,16 +2,65 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#070b10" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hornets" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Hornets</title>
+    <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./assets/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="./styles/main.css" />
   </head>
   <body>
-    <canvas id="game" role="img" aria-label="Hornets match field"></canvas>
+    <div id="app">
+      <div id="stage">
+        <canvas id="game" role="img" aria-label="Hornets match field"></canvas>
+      </div>
+      <div id="touch-controls" role="group" aria-label="Touch controls">
+        <div class="pad pad-move">
+          <button class="touch-btn" type="button" data-action="left" aria-label="Move left">
+            &#9664;
+          </button>
+          <button class="touch-btn" type="button" data-action="right" aria-label="Move right">
+            &#9654;
+          </button>
+        </div>
+        <div class="pad pad-actions">
+          <button class="touch-btn touch-jump" type="button" data-action="jump" aria-label="Jump">
+            Jump
+          </button>
+          <button class="touch-btn touch-kick" type="button" data-action="kick" aria-label="Kick">
+            Kick
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div id="ui">
-      <section id="screen-menu" class="screen" aria-labelledby="menu-title">
+      <section id="screen-device" class="screen" hidden aria-labelledby="device-title">
+        <div class="card card-small">
+          <p class="eyebrow">Hornets</p>
+          <h2 id="device-title">Desktop or Mobile?</h2>
+          <p class="lede">Choose your controls. You can change this later from the main menu.</p>
+          <div class="button-row">
+            <button id="btn-device-desktop" class="btn" type="button" data-device="desktop">
+              Desktop
+            </button>
+            <button id="btn-device-mobile" class="btn btn-primary" type="button" data-device="mobile">
+              Mobile
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-menu" class="screen" hidden aria-labelledby="menu-title">
         <div class="card">
           <p class="eyebrow">1v1 head soccer</p>
           <h1 id="menu-title">Hornets</h1>
@@ -27,16 +76,29 @@
             <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
           </div>
 
-          <div class="menu-actions">
-            <button id="btn-bot" class="btn btn-primary" type="button">Vs Bot</button>
-            <button id="btn-start" class="btn" type="button">
-              2 Players <span class="hint">Enter</span>
-            </button>
+          <div class="difficulty" role="group" aria-label="Device layout">
+            <span class="difficulty-label">Layout</span>
+            <button class="chip" type="button" data-device="desktop" aria-pressed="false">Desktop</button>
+            <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobile</button>
           </div>
 
-          <p class="menu-note">Vs Bot: you are Player 1. The bot uses the same physics and controls.</p>
+          <div class="menu-actions">
+            <button id="btn-bot" class="btn btn-primary" type="button">Vs Bot</button>
+            <button id="btn-start" class="btn desktop-only" type="button">
+              2 Players <span class="hint">Enter</span>
+            </button>
+            <button id="btn-create" class="btn" type="button">Create Room</button>
+            <button id="btn-join" class="btn" type="button">Join Room</button>
+          </div>
 
-          <div class="controls">
+          <p class="menu-note desktop-only">
+            Vs Bot: you are Player 1. The bot uses the same physics and controls.
+          </p>
+          <p class="menu-note mobile-only">
+            Vs Bot: move on the left, jump and kick on the right. Switch layout above.
+          </p>
+
+          <div class="controls desktop-only">
             <div class="controls-col">
               <h2>Player 1</h2>
               <p><kbd>A</kbd><kbd>D</kbd> move &middot; <kbd>W</kbd> jump &middot; <kbd>Space</kbd> kick</p>
@@ -49,10 +111,69 @@
         </div>
       </section>
 
+      <section id="screen-heads" class="screen" hidden aria-labelledby="heads-title">
+        <div class="card heads-card">
+          <p class="eyebrow" id="heads-eyebrow">Vs Bot</p>
+          <h2 id="heads-title">Choose your head</h2>
+          <p class="menu-note heads-hint" id="heads-hint"></p>
+          <div class="head-picker-row">
+            <p class="head-picker-label" id="heads-p1-label">Your head</p>
+            <div class="head-picker" id="heads-p1" data-player="0"></div>
+          </div>
+          <div class="head-picker-row" id="heads-p2-row" hidden>
+            <p class="head-picker-label" id="heads-p2-label">Player 2 &middot; &larr;/&rarr; &middot; Enter</p>
+            <div class="head-picker" id="heads-p2" data-player="1"></div>
+          </div>
+          <div class="button-row heads-actions">
+            <button id="btn-heads-back" class="btn" type="button">Back</button>
+            <button id="btn-heads-start" class="btn btn-primary" type="button">Kick off</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-join" class="screen" hidden aria-labelledby="join-title">
+        <div class="card card-small">
+          <p class="eyebrow">Online 1v1</p>
+          <h2 id="join-title">Join Room</h2>
+          <p class="menu-note">Enter the 5-character room code from the host.</p>
+          <input
+            id="join-code"
+            class="code-input"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="5"
+            placeholder="ABCDE"
+            aria-label="Room code"
+          />
+          <p id="join-error" class="online-message" role="alert" hidden></p>
+          <div class="button-row">
+            <button id="btn-join-back" class="btn" type="button">Back</button>
+            <button id="btn-join-submit" class="btn btn-primary" type="button">Join</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-online" class="screen" hidden aria-labelledby="online-title">
+        <div class="card card-small">
+          <p class="eyebrow">Online 1v1</p>
+          <h2 id="online-title">Online</h2>
+          <p id="online-code" class="online-code" hidden></p>
+          <p class="lede" id="online-status"></p>
+          <p id="online-error" class="online-message" role="alert" hidden></p>
+          <p class="menu-note">Some mobile networks need a TURN relay. If the host backgrounds the app, the match pauses.</p>
+          <div class="button-row">
+            <button id="btn-online-cancel" class="btn" type="button">Cancel</button>
+          </div>
+        </div>
+      </section>
+
       <section id="screen-pause" class="screen" hidden aria-labelledby="pause-title">
         <div class="card card-small">
           <h2 id="pause-title">Paused</h2>
-          <p class="lede">Esc toggles pause. The match also pauses when the window loses focus.</p>
+          <p class="lede" id="pause-note">Esc toggles pause. The match also pauses when the window loses focus.</p>
           <div class="button-row">
             <button id="btn-resume" class="btn btn-primary" type="button">
               Resume <span class="hint">Esc</span>
@@ -67,6 +188,7 @@
           <p class="eyebrow" id="end-note">Full time</p>
           <h2 id="end-title">Player 1 wins</h2>
           <p class="score-line" id="end-score">0 &ndash; 0</p>
+          <p id="end-rematch-note" class="menu-note" hidden></p>
           <div class="button-row">
             <button id="btn-rematch" class="btn btn-primary" type="button">
               Rematch <span class="hint">Enter</span>
@@ -75,8 +197,16 @@
           </div>
         </div>
       </section>
+    </div>
 
-      <p id="rotate-hint" class="rotate-hint">Rotate your device to landscape</p>
+    <div id="online-hud" hidden></div>
+
+    <div id="rotate" hidden>
+      <div class="rotate-card">
+        <div class="rotate-icon" aria-hidden="true">&#8635;</div>
+        <h2>Rotate your phone</h2>
+        <p>Hornets plays in landscape.</p>
+      </div>
     </div>
 
     <noscript>

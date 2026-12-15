@@ -18,7 +18,7 @@ export const CONFIG = {
   field: {
     groundY: 640,
     ceilingY: 28,
-    goalMouthHeight: 236,
+    goalMouthHeight: 274,
     goalDepth: 96,
     frameWidth: 14,
     netLineSpacing: 18,
@@ -43,18 +43,25 @@ export const CONFIG = {
     footRadius: 13,
     footHalfWidth: 23,
     footHalfHeight: 10,
-    // Rest: tucked under the head with the sole on the ground. Kick: swung up
-    // in front of the face, the boot standing upright at eye level (a ~90
-    // degree sweep; the leg pivots about the head, see footPose in physics.js).
+    // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
+    // below: rest is tucked under the head, the kick ends at the same arc tip.
     footRestX: 4,
     footRestY: 28,
-    footKickX: 46,
-    footKickY: -17,
+    // Drawn shoe (render only). Idle sits lower than the physical foot so the
+    // sole overlaps the grass; the kick arc is shared with the hitbox.
+    shoeOffsetX: 15,
+    shoeOffsetY: 38,
+    shoeKickX: 46,
+    shoeKickY: -17,
+    // Drawn shoe size multiplier (visual only).
+    shoeArtScale: 1.3,
+    // Swing amount above which the raised shoe is drawn in front of the face.
+    shoeFrontSwing: 0.8,
     kick: {
       durationTicks: 14,
       cooldownTicks: 8,
-      power: 1180,
-      upBias: 0.5,
+      power: 1000,
+      upBias: 0.9,
       reachBonus: 5,
       activeThreshold: 0.5,
       playerVelocityInfluence: 0.25,
@@ -63,8 +70,8 @@ export const CONFIG = {
 
   ball: {
     radius: 18,
-    gravity: 1900,
-    airDragPerSecond: 0.26,
+    gravity: 1700,
+    airDragPerSecond: 0.22,
     maxSpeed: 1600,
     maxSubstepDistance: 7,
     maxSubsteps: 20,
@@ -72,7 +79,7 @@ export const CONFIG = {
     squeezePopSpeed: 520,
     squeezeClearance: 2,
     groundBounce: 0.7,
-    groundFrictionPerSecond: 1.2,
+    groundFrictionPerSecond: 1.0,
     wallBounce: 0.78,
     ceilingBounce: 0.5,
     barBounce: 0.84,
@@ -92,6 +99,17 @@ export const CONFIG = {
     goalPauseSeconds: 1.8,
     goldenGoal: true,
     kickoffBallHeight: 150,
+  },
+
+  online: {
+    protocolVersion: 4,
+    roomPrefix: 'hornets-room-',
+    roomCodeLength: 5,
+    roomAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+    snapshotHz: 30,
+    pingIntervalMs: 1000,
+    connectTimeoutMs: 15000,
+    createAttempts: 5,
   },
 
   // Bot presets. A bot only ever produces { left, right, jump, kick }, exactly

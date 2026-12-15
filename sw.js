@@ -1,0 +1,92 @@
+// Service worker for GitHub Pages subpath hosting.
+// Strategy: network-first with cache fallback (revalidates HTTP cache), and a
+// versioned precache for offline play. Bump CACHE_VERSION when the app shell
+// list changes so old caches are deleted on activate.
+const CACHE_PREFIX = 'hornets-shell-';
+const CACHE_VERSION = 'v5.0.0';
+const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './styles/main.css',
+  './src/main.js',
+  './src/bot.js',
+  './src/config.js',
+  './src/game.js',
+  './src/heads.js',
+  './src/input.js',
+  './src/loop.js',
+  './src/math.js',
+  './src/online.js',
+  './src/physics.js',
+  './src/render.js',
+  './src/state.js',
+  './src/touch.js',
+  './src/ui.js',
+  './assets/background.png',
+  './assets/ground.png',
+  './assets/ball.png',
+  './assets/shoe.png',
+  './assets/heads/heads.json',
+  './assets/heads/head1.png',
+  './assets/heads/head2.png',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function networkFirst(request, fallbackUrl) {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    const fresh = await fetch(request, { cache: 'no-cache' });
+    if (fresh && fresh.ok && fresh.type === 'basic') {
+      cache.put(request, fresh.clone()).catch(() => {});
+    }
+    return fresh;
+  } catch {
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    if (fallbackUrl) {
+      const fallback = await cache.match(fallbackUrl);
+      if (fallback) return fallback;
+    }
+    return new Response('Offline', { status: 503, statusText: 'Offline' });
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, './index.html'));
+    return;
+  }
+  event.respondWith(networkFirst(request));
+});
