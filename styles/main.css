@@ -733,6 +733,71 @@ body[data-device="mobile"] .desktop-only {
   .screen {
     width: min(560px, 100%);
   }
+
+  .head-picker {
+    gap: 8px;
+  }
+
+  .head-card {
+    min-width: 80px;
+    min-height: 96px;
+    padding: 4px 5px 6px;
+    border-radius: 12px;
+  }
+
+  .head-preview {
+    width: 66px;
+    height: 66px;
+  }
+
+  .head-preview-face {
+    left: 5px;
+    top: 2px;
+    width: 56px;
+    height: 56px;
+  }
+
+  .head-preview-shoe {
+    left: 23px;
+    top: 42px;
+    width: 39px;
+    height: 20px;
+  }
+
+  .head-placeholder {
+    left: 10px;
+    top: 8px;
+    width: 46px;
+    height: 46px;
+  }
+
+  .head-placeholder::before {
+    width: 5px;
+    height: 7px;
+    box-shadow: 12px 0 0 #0b1218;
+  }
+
+  .head-card-name {
+    font-size: 11px;
+  }
+
+  .heads-hint {
+    margin: 4px 0 8px;
+    font-size: 11px;
+  }
+
+  .head-picker-label {
+    margin-bottom: 3px;
+    font-size: 10px;
+  }
+
+  .head-picker-row {
+    margin-top: 4px;
+  }
+
+  .heads-actions {
+    margin-top: 8px;
+  }
 }
 
 .noscript {

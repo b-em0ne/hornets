@@ -57,7 +57,7 @@ export const CONFIG = {
     jumpReleaseCut: 0.55,
     wallInset: 4,
     separationIterations: 6,
-    footRadius: MOBILE_PROFILE ? 22 : 18,
+    footRadius: MOBILE_PROFILE ? 28 : 24,
     footHalfWidth: 23,
     footHalfHeight: 10,
     // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
@@ -177,7 +177,7 @@ export const CONFIG = {
         kickRange: 0.92,
       },
       hard: {
-        reactionTicks: 15,
+        reactionTicks: 14,
         predictionSeconds: 0.16,
         mistakeChance: 0.03,
         idleChance: 0.05,
