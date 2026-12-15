@@ -475,3 +475,8 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
+- **Stage 5 mobile art** — mobile uses its own 1688×780 full-screen
+  `assets/background-mobile.png` (included in the SW precache, cache
+  `v5.0.3`). Gameplay x/y is mapped to the painted goal posts, crossbar and
+  ground line (painted source pixels 319/1367 x, 432/590 y) with sprites kept
+  round; desktop keeps the standard 2944×1440 background.

@@ -14,8 +14,17 @@ const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const HEAD_ART_SIZE = 110;
+// background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
+// and ground line are at these source pixels; gameplay is mapped onto them.
+const MOBILE_BG_W = 1688;
+const MOBILE_BG_H = 780;
+const MOBILE_GOAL_LEFT_X = 319;
+const MOBILE_GOAL_RIGHT_X = 1367;
+const MOBILE_GOAL_TOP_Y = 432;
+const MOBILE_GROUND_Y = 590;
 const ART_SOURCES = {
   background: './assets/background.png',
+  backgroundMobile: './assets/background-mobile.png',
   ground: './assets/ground.png',
   shoe: './assets/shoe.png',
   ball: './assets/ball.png',
@@ -107,12 +116,16 @@ export function createRenderer(canvas, heads = []) {
     oy: 0,
     worldTop: 0,
     worldBottom: H,
+    mobile: false,
+    k: 1,
+    bgScale: 1,
+    bgOx: 0,
+    bgOy: 0,
   };
 
   function resize() {
-    // The canvas fills the screen; on mobile the transparent touch bar overlays
-    // the bottom, so reserve its height for the playfield and draw a grass
-    // apron underneath the buttons.
+    // The canvas fills the screen. Mobile uses the dedicated full-screen
+    // background artwork; desktop keeps the logical arena with letterboxing.
     const w = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || W));
     const h = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || H));
     const dpr = Math.min(window.devicePixelRatio || 1, C.render.dprCap);
@@ -122,15 +135,37 @@ export function createRenderer(canvas, heads = []) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     const viewW = W + DEPTH * 2;
-    const controls =
-      typeof document !== 'undefined' && document.body.dataset.device === 'mobile'
-        ? document.getElementById('touch-controls')
-        : null;
-    const reserved = controls ? Math.round(controls.getBoundingClientRect().height || 0) : 0;
-    const playableH = Math.max(1, h - reserved);
+    const isMobile =
+      typeof document !== 'undefined' && document.body.dataset.device === 'mobile';
     view.w = w;
     view.h = h;
     view.dpr = dpr;
+    view.mobile = isMobile;
+    if (isMobile) {
+      const bgScale = Math.max(w / MOBILE_BG_W, h / MOBILE_BG_H);
+      view.bgScale = bgScale;
+      view.bgOx = (w - MOBILE_BG_W * bgScale) / 2;
+      view.bgOy = (h - MOBILE_BG_H * bgScale) / 2;
+      const sx =
+        ((MOBILE_GOAL_RIGHT_X - MOBILE_GOAL_LEFT_X) / W) * bgScale;
+      const sy =
+        ((MOBILE_GROUND_Y - MOBILE_GOAL_TOP_Y) / C.field.goalMouthHeight) * bgScale;
+      const groundScreen = view.bgOy + MOBILE_GROUND_Y * bgScale;
+      const leftScreen = view.bgOx + MOBILE_GOAL_LEFT_X * bgScale;
+      view.scale = sx;
+      view.k = sy / sx;
+      view.ox = leftScreen;
+      view.oy = groundScreen - G * sx;
+      view.worldTop = -view.oy / view.scale;
+      view.worldBottom = H;
+      return;
+    }
+    const reserved = 0;
+    const playableH = Math.max(1, h - reserved);
+    view.bgScale = 1;
+    view.bgOx = 0;
+    view.bgOy = 0;
+    view.k = 1;
     if (w / playableH > viewW / H) {
       // Wide phone screens: cover the full width and crop sky/ground margins
       // instead of leaving left/right letterbox bars.
@@ -468,33 +503,55 @@ export function createRenderer(canvas, heads = []) {
     }
   }
 
+  function entityY(y, radius) {
+    if (!view.mobile || view.k === 1) return y;
+    // Compression keeps physics y aligned with the painted mobile goal
+    // (crossbar/ground) while sprites stay round at view.scale.
+    return G - (G - y) * view.k - radius * (1 - view.k);
+  }
+
   function draw(prev, curr, alpha) {
     const t = clamp(alpha, 0, 1);
     const samePhase = prev && prev.phase === curr.phase;
     const prevBall = samePhase ? prev.ball : curr.ball;
     const ballX = lerp(prevBall.x, curr.ball.x, t);
     const ballY = lerp(prevBall.y, curr.ball.y, t);
+    const useMobileBg = view.mobile && imageReady(art.backgroundMobile);
 
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.fillStyle = COL.letterbox;
     ctx.fillRect(0, 0, view.w, view.h);
 
+    if (useMobileBg) {
+      const img = art.backgroundMobile;
+      const s = view.bgScale;
+      ctx.drawImage(img, view.bgOx, view.bgOy, MOBILE_BG_W * s, MOBILE_BG_H * s);
+    }
+
     ctx.save();
     ctx.translate(view.ox, view.oy);
     ctx.scale(view.scale, view.scale);
-    ctx.beginPath();
-    ctx.rect(-DEPTH, 0, W + DEPTH * 2, Math.max(H, view.worldBottom));
-    ctx.clip();
+    if (useMobileBg) {
+      // Mobile background already paints stadium, pitch lines and goals.
+    } else if (view.mobile) {
+      // Mobile background still loading: keep the screen dark rather than
+      // drawing desktop artwork with mobile coordinates.
+    } else {
+      ctx.beginPath();
+      ctx.rect(-DEPTH, 0, W + DEPTH * 2, Math.max(H, view.worldBottom));
+      ctx.clip();
 
-    drawSky();
-    drawGround();
-    drawApron();
-    // The background art already paints both goals; only draw the vector
-    // pocket/net when it is missing (fallback mode).
-    if (!imageReady(art.background)) drawPockets();
-    drawWallsAndLines();
+      drawSky();
+      drawGround();
+      drawApron();
+      // The background art already paints both goals; only draw the vector
+      // pocket/net when it is missing (fallback mode).
+      if (!imageReady(art.background)) drawPockets();
+      drawWallsAndLines();
+    }
 
-    drawBall(ballX, ballY, art.ball);
+    const drawBallY = useMobileBg ? entityY(ballY, C.ball.radius) : ballY;
+    drawBall(ballX, drawBallY, art.ball);
 
     const colors = [
       [COL.p1, COL.p1Dark],
@@ -504,7 +561,9 @@ export function createRenderer(canvas, heads = []) {
       const p = curr.players[i];
       const prevP = samePhase ? prev.players[i] : p;
       const head = headArt.get(p.head) || defaultHead;
-      drawPlayer(interpolatePlayer(prevP, p, t), colors[i][0], colors[i][1], head, art.shoe);
+      const pose = interpolatePlayer(prevP, p, t);
+      if (useMobileBg) pose.y = entityY(pose.y, C.player.radius);
+      drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe);
     }
 
     drawHud(curr);
