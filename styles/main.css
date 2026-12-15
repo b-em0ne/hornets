@@ -69,7 +69,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px calc(16px + env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+  padding: 6px calc(16px + env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
     calc(16px + env(safe-area-inset-left));
   background: transparent;
   pointer-events: none;
@@ -95,7 +95,7 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
 .touch-btn {
   appearance: none;
   width: clamp(100px, 13.5vw, 116px);
-  height: 68px;
+  height: 54px;
   border-radius: 999px;
   border: 1px solid rgba(234, 242, 251, 0.3);
   background: rgba(234, 242, 251, 0.1);

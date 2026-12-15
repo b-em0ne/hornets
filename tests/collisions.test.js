@@ -46,9 +46,10 @@ function assertBallInside(ball, label) {
 test('squeezed ball is pushed out upwards, never through the floor', () => {
   let state = playing();
   // Both heads start touching the ball; both then press inwards and jump.
-  state = movePlayer(state, 0, { x: 620, y: G - PR, vx: 0, vy: 0 });
-  state = movePlayer(state, 1, { x: 680, y: G - PR, vx: 0, vy: 0 });
-  state = moveBall(state, { x: 650, y: G - R, vx: 0, vy: 0 });
+  const gap = PR + 4;
+  state = movePlayer(state, 0, { x: 650 - gap, y: G - PR, vx: 0, vy: 0 });
+  state = movePlayer(state, 1, { x: 650 + gap, y: G - PR, vx: 0, vy: 0 });
+  state = moveBall(state, { x: 650, y: G - R - 12, vx: 0, vy: 0 });
 
   let highest = state.ball.y;
   for (let tick = 0; tick < 300; tick += 1) {

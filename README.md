@@ -477,6 +477,8 @@ device.
   38), and head selection added to the online Create/Join flow.
 - **Stage 5 mobile art** — mobile uses its own 1688×780 full-screen
   `assets/background-mobile.png` (included in the SW precache, cache
-  `v5.0.3`). Gameplay x/y is mapped to the painted goal posts, crossbar and
-  ground line (painted source pixels 319/1367 x, 432/590 y) with sprites kept
-  round; desktop keeps the standard 2944×1440 background.
+  `v5.0.4`). Gameplay x/y is mapped to the painted goal posts and crossbar
+  (source pixels 319/1367 x, 432 y), with the field/ground line lowered to
+  source y=620 into the foreground grass (taller goal mouth, room for larger
+  head art 130 and hitbox radius 58) and a shorter 54px touch button height.
+  Sprites stay round; desktop keeps the standard 2944×1440 background.

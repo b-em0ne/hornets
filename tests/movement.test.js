@@ -76,7 +76,7 @@ test('running toward the opponent reaches full speed without pushing them', () =
 });
 
 test('jump height and air time do not depend on where the opponent stands', () => {
-  const results = [1100, 700, 600, 590].map((opponentX) => {
+  const results = [1100, 700, 500 + PR * 2 + 20, 500 + PR * 2 + 4].map((opponentX) => {
     let state = playing(500, opponentX);
     return { opponentX, ...jumpRun(state, 1) };
   });

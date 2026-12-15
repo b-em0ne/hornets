@@ -118,7 +118,7 @@ test('kick launches the ball forward and upward', () => {
   let state = playing();
   state = movePlayer(state, 0, { x: 500, facing: 1 });
   state = movePlayer(state, 1, { x: 1150 });
-  state = moveBall(state, { x: 558, y: 618, vx: 0, vy: 0 });
+  state = moveBall(state, { x: 580, y: G - C.player.radius - 10, vx: 0, vy: 0 });
   const startX = state.ball.x;
 
   state = stepPhysics(state, [{ ...IDLE, kick: true }, { ...IDLE }]);
