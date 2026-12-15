@@ -13,7 +13,7 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 130;
+const HEAD_ART_SIZE = 144;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
 // The ground line is lowered into the foreground grass (620 vs painted base
@@ -25,6 +25,9 @@ const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
 const MOBILE_GOAL_TOP_Y = 393;
 const MOBILE_GROUND_Y = 620;
+// background.png (2944x1440) paints the desktop crossbar top at image y=543,
+// which is world y=271.5 under the standard 2x arena mapping.
+const DESKTOP_GOAL_TOP_WORLD = 543 / 2;
 const ART_SOURCES = {
   background: './assets/background.png',
   backgroundMobile: './assets/background-mobile.png',
@@ -121,6 +124,7 @@ export function createRenderer(canvas, heads = []) {
     worldBottom: H,
     mobile: false,
     k: 1,
+    highK: 1,
     bgScale: 1,
     bgOx: 0,
     bgOy: 0,
@@ -157,6 +161,7 @@ export function createRenderer(canvas, heads = []) {
       const leftScreen = view.bgOx + MOBILE_GOAL_LEFT_X * bgScale;
       view.scale = sx;
       view.k = sy / sx;
+      view.highK = view.k;
       view.ox = leftScreen;
       view.oy = groundScreen - G * sx;
       view.worldTop = -view.oy / view.scale;
@@ -168,9 +173,8 @@ export function createRenderer(canvas, heads = []) {
     view.bgScale = 1;
     view.bgOx = 0;
     view.bgOy = 0;
-    view.k = 1;
     if (w / playableH > viewW / H) {
-      // Wide phone screens: cover the full width and crop sky/ground margins
+      // Wide screens: cover the full width and crop sky/ground margins
       // instead of leaving left/right letterbox bars.
       view.scale = w / viewW;
       view.ox = DEPTH * view.scale;
@@ -182,6 +186,10 @@ export function createRenderer(canvas, heads = []) {
     }
     view.worldTop = -view.oy / view.scale;
     view.worldBottom = (h - view.oy) / view.scale;
+    // Match the taller painted desktop goal mouth; keep the area above the
+    // crossbar compressed so ceiling/ball stay inside the arena.
+    view.k = (G - DESKTOP_GOAL_TOP_WORLD) / (G - GOAL_TOP);
+    view.highK = (DESKTOP_GOAL_TOP_WORLD - CEIL) / (GOAL_TOP - CEIL);
   }
 
   function drawSky() {
@@ -507,10 +515,15 @@ export function createRenderer(canvas, heads = []) {
   }
 
   function entityY(y, radius) {
-    if (!view.mobile || view.k === 1) return y;
-    // Compression keeps physics y aligned with the painted mobile goal
-    // (crossbar/ground) while sprites stay round at view.scale.
-    return G - (G - y) * view.k - radius * (1 - view.k);
+    if (view.k === 1 && view.highK === 1) return y;
+    // Piecewise vertical mapping keeps physics y aligned with the painted goal
+    // crossbar and ground while sprites stay round at view.scale.
+    const map = (v) =>
+      v >= GOAL_TOP
+        ? G - (G - v) * view.k
+        : G - (G - GOAL_TOP) * view.k - (GOAL_TOP - v) * view.highK;
+    const rest = G - radius;
+    return rest + (map(y) - map(rest));
   }
 
   function draw(prev, curr, alpha) {
@@ -541,19 +554,20 @@ export function createRenderer(canvas, heads = []) {
       // drawing desktop artwork with mobile coordinates.
     } else {
       ctx.beginPath();
-      ctx.rect(-DEPTH, 0, W + DEPTH * 2, Math.max(H, view.worldBottom));
+      ctx.rect(-DEPTH, 0, W + DEPTH * 2, H);
       ctx.clip();
 
       drawSky();
-      drawGround();
-      drawApron();
-      // The background art already paints both goals; only draw the vector
-      // pocket/net when it is missing (fallback mode).
-      if (!imageReady(art.background)) drawPockets();
-      drawWallsAndLines();
+      if (!imageReady(art.background)) {
+        // Fallback vector field when the desktop background art is missing.
+        drawGround();
+        drawPockets();
+        drawWallsAndLines();
+      }
     }
 
-    const drawBallY = useMobileBg ? entityY(ballY, C.ball.radius) : ballY;
+    const mapEntities = view.k !== 1 || view.highK !== 1;
+    const drawBallY = mapEntities ? entityY(ballY, C.ball.radius) : ballY;
     drawBall(ballX, drawBallY, art.ball);
 
     const colors = [
@@ -565,7 +579,7 @@ export function createRenderer(canvas, heads = []) {
       const prevP = samePhase ? prev.players[i] : p;
       const head = headArt.get(p.head) || defaultHead;
       const pose = interpolatePlayer(prevP, p, t);
-      if (useMobileBg) pose.y = entityY(pose.y, C.player.radius);
+      if (mapEntities) pose.y = entityY(pose.y, C.player.radius);
       drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe);
     }
 

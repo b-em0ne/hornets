@@ -125,9 +125,9 @@ function separatePlayers(a, b) {
     const relativeNormal = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
     if (relativeNormal < 0) {
       const impulse = relativeNormal * 0.5;
-      a.vx += impulse * nx;
+      a.vx = clamp(a.vx + impulse * nx, -C.player.moveSpeed, C.player.moveSpeed);
       a.vy += impulse * ny;
-      b.vx -= impulse * nx;
+      b.vx = clamp(b.vx - impulse * nx, -C.player.moveSpeed, C.player.moveSpeed);
       b.vy -= impulse * ny;
     }
   }
