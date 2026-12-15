@@ -2,6 +2,7 @@
 import { CONFIG } from './config.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
 import { DEFAULT_MAP_ID } from './maps.js';
+import { createAugmentState, resetAugments } from './augments.js';
 
 export const PHASES = Object.freeze({
   MENU: 'menu',
@@ -55,7 +56,7 @@ export function createBall(overrides = {}) {
 }
 
 export function createMatchState(options = {}) {
-  const { heads, map, ...rest } = options;
+  const { heads, map, seed, ...rest } = options;
   const headIds = Array.isArray(heads) ? heads : [];
   return {
     tick: 0,
@@ -75,6 +76,7 @@ export function createMatchState(options = {}) {
       createPlayer(1, headIds[1] || DEFAULT_HEAD_ID),
     ],
     ball: createBall(),
+    augments: createAugmentState(seed ?? CONFIG.augments.seed),
     events: [],
     warnings: [],
     ...rest,
@@ -92,6 +94,7 @@ export function kickoffState(state) {
       createPlayer(1, state.players?.[1]?.head || DEFAULT_HEAD_ID),
     ],
     ball: createBall(),
+    augments: resetAugments(state.augments),
     events: [],
     warnings: [],
   };

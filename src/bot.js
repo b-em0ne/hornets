@@ -2,6 +2,7 @@
 // keyboard produces, so it goes through exactly the same physics and has no
 // extra speed, power or reach. Decisions are deterministic for a given seed.
 import { CONFIG } from './config.js';
+import { hasEffect } from './augments.js';
 import { clamp } from './math.js';
 import { footPose } from './physics.js';
 
@@ -25,9 +26,11 @@ function mulberry32(seed) {
 
 function snapshot(state, playerIndex) {
   const ball = state.ball;
+  const pickup = state.augments?.pickup;
   return {
     ball: { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy },
     meX: state.players[playerIndex].x,
+    pickup: pickup ? { x: pickup.x, y: pickup.y } : null,
   };
 }
 
@@ -67,6 +70,13 @@ export function createBot({
     );
 
     let targetX = predictedX - attackDir * standOff;
+
+    // Simple pickup awareness: a small chance to get behind the ball and try
+    // to knock it into the flying pickup.
+    if (seen.pickup && random() < C.augments.botInterestChance) {
+      const towardPickup = seen.pickup.x >= seen.ball.x ? 1 : -1;
+      targetX = predictedX - towardPickup * standOff;
+    }
 
     // Never retreat all the way into your own net chasing a ball you cannot
     // catch. Stand on a defensive line and let the ball hit the head instead.
@@ -156,11 +166,12 @@ export function createBot({
       }
     }
 
+    const injured = hasEffect(state, 'injury', playerIndex);
     const output = {
       left,
       right: right && !left,
       jump: jumpPulse > 0,
-      kick: kickPulse > 0,
+      kick: !injured && kickPulse > 0,
     };
     if (jumpPulse > 0) jumpPulse -= 1;
     if (kickPulse > 0) kickPulse -= 1;

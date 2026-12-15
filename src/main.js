@@ -440,6 +440,7 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
   lastMode = 'online';
   lastHeads = headIds;
   lastMap = mapId || lastMap || DEFAULT_MAP_ID;
+  matchCount += 1;
   bot = null;
   prev = null;
   curr = createMatch({
@@ -447,6 +448,7 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
     mode: 'online',
     heads: headIds,
     map: lastMap,
+    seed: (matchCount * 2654435761) >>> 0,
   });
   pausedForPortrait = false;
   guestInMatch = false;
@@ -719,6 +721,7 @@ function startMatch(
     botDifficulty: difficulty,
     heads: lastHeads || undefined,
     map: lastMap,
+    seed: (matchCount * 2654435761) >>> 0,
   });
   bot =
     mode === 'bot'

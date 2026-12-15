@@ -118,8 +118,19 @@ export const CONFIG = {
     kickoffBallHeight: 300,
   },
 
+  augments: {
+    seed: 0x7a3c19e5,
+    spawnMinSeconds: 8,
+    spawnMaxSeconds: 15,
+    pickupTtlSeconds: 6,
+    pickupRadius: 32,
+    // Safe airspace inside the field, away from goals, walls and the ground.
+    bounds: { minX: 180, maxX: 1100, minY: 150, maxY: 460 },
+    botInterestChance: 0.12,
+  },
+
   online: {
-    protocolVersion: 4,
+    protocolVersion: 5,
     roomPrefix: 'hornets-room-',
     roomCodeLength: 5,
     roomAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',

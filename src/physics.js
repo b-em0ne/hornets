@@ -282,12 +282,13 @@ function horizontalEscape(ball, player, dx, minDist) {
   return side;
 }
 
-function resolveBallHeadContact(ball, player) {
+function resolveBallHeadContact(ball, player, contacts) {
   const minDist = C.ball.radius + C.player.radius;
   const dx = ball.x - player.x;
   const dy = ball.y - player.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
   if (dist >= minDist) return false;
+  if (contacts) contacts.lastToucher = player.id;
 
   let nx = player.facing || 1;
   let ny = 0;
@@ -336,7 +337,7 @@ function resolveBallHeadContact(ball, player) {
   return true;
 }
 
-function tryKick(ball, player) {
+function tryKick(ball, player, contacts) {
   if (!player.foot.active || player.kickConnected) return false;
   const k = C.player.kick;
   const reach = C.ball.radius + C.player.footRadius + k.reachBonus;
@@ -357,6 +358,7 @@ function tryKick(ball, player) {
   ball.vy = vy * k.power + player.vy * k.playerVelocityInfluence;
   clampSpeed(ball, C.ball.maxSpeed);
   player.kickConnected = true;
+  if (contacts) contacts.lastToucher = player.id;
   return true;
 }
 
@@ -418,7 +420,7 @@ function enforceArenaSafetyNet(ball, warnings) {
   warnings.push(`ball escaped the arena at ${where}; returned to play`);
 }
 
-function stepBall(ball, players) {
+function stepBall(ball, players, contacts) {
   const warnings = [];
   const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
   const steps = clamp(
@@ -447,7 +449,7 @@ function stepBall(ball, players) {
       let pinched = false;
 
       for (let i = 0; i < players.length; i += 1) {
-        if (!resolveBallHeadContact(ball, players[i])) continue;
+        if (!resolveBallHeadContact(ball, players[i], contacts)) continue;
         touched = true;
         // If resolving against one head pushes the ball into the other head,
         // the ball is trapped. Sequential resolution would just ping-pong it
@@ -461,7 +463,7 @@ function stepBall(ball, players) {
       }
 
       for (const player of players) {
-        if (tryKick(ball, player)) touched = true;
+        if (tryKick(ball, player, contacts)) touched = true;
       }
       if (collideArena(ball, h)) grounded = true;
       clampSpeed(ball, C.ball.maxSpeed);
@@ -509,12 +511,26 @@ export function stepPhysics(state, inputs) {
   for (const player of players) updateFoot(player);
 
   const ball = cloneBall(state.ball);
-  const warnings = stepBall(ball, players);
+  const contacts = { lastToucher: null };
+  const warnings = stepBall(ball, players, contacts);
 
   for (const player of players) {
     if (player.kickTicks > 0) player.kickTicks -= 1;
     if (player.kickCooldown > 0) player.kickCooldown -= 1;
   }
 
-  return { ...state, tick: state.tick + 1, players, ball, warnings, events: [] };
+  const augments =
+    state.augments && contacts.lastToucher !== null
+      ? { ...state.augments, lastToucher: contacts.lastToucher }
+      : state.augments;
+
+  return {
+    ...state,
+    tick: state.tick + 1,
+    players,
+    ball,
+    augments,
+    warnings,
+    events: [],
+  };
 }

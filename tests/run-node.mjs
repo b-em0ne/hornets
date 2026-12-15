@@ -3,6 +3,7 @@ import './rules.test.js';
 import './collisions.test.js';
 import './movement.test.js';
 import './bot.test.js';
+import './augments.test.js';
 import { runAll } from './harness.js';
 
 const results = await runAll();

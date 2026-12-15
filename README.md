@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.17`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.18`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -499,3 +499,14 @@ device.
   `background-mobile-2..5.png`, listed in `src/maps.js`); the chosen `map` id
   is stored in game state and travels in online snapshots/rematches. Desktop
   skips the screen and keeps its single background.
+
+- **Augments / Injury** ? data-driven list in `src/augments.js` (id, name,
+  duration, optional icon, effect). Flying pickup spawns in safe airspace every
+  8?15s (seeded RNG in `state.augments.rng`), expires after 6s, is collected by
+  the ball, and applies its effect to the other player than the last ball
+  toucher (no toucher = consumed, no effect). Injury blocks kick for 10s,
+  shows `assets/shoe-injured.png` with tint fallback and a per-player countdown,
+  refreshes instead of stacking, and resets with pickups/effects after goals.
+  Bot obeys injury and has a small seeded chance to aim at the pickup. Online
+  snapshots carry the full augment state; `tests/augments.test.js` covers the
+  rules (50 tests total).

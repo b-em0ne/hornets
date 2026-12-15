@@ -1,5 +1,6 @@
 // Canvas rendering only. Reads state, never mutates it, never runs rules.
 import { CONFIG } from './config.js';
+import { AUGMENTS, effectTicks } from './augments.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
 import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { clamp, lerp } from './math.js';
@@ -41,6 +42,7 @@ const ART_SOURCES = {
   background: './assets/background.png',
   ground: './assets/ground.png',
   shoe: './assets/shoe.png',
+  shoeInjured: './assets/shoe-injured.png',
   ball: './assets/ball.png',
 };
 
@@ -105,6 +107,13 @@ export function createRenderer(canvas, heads = []) {
     mobileBgArt.set(map.id, img);
   }
   const defaultMobileBg = mobileBgArt.get(DEFAULT_MAP_ID) || mobileBgArt.values().next().value || null;
+  const augmentArt = new Map();
+  for (const augment of AUGMENTS) {
+    if (!augment.icon) continue;
+    const img = new Image();
+    img.src = augment.icon;
+    augmentArt.set(augment.id, img);
+  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
@@ -365,7 +374,56 @@ export function createRenderer(canvas, heads = []) {
     };
   }
 
-  function drawShoe(player, color, dark, image) {
+  function drawPickup(pickup, mappedY, tick = 0) {
+    if (!pickup) return;
+    const r = pickup.radius;
+    const y = mappedY;
+    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.12);
+    drawShadow(pickup.x, pickup.y, r, G - r - pickup.y);
+    ctx.save();
+    ctx.translate(pickup.x, y);
+    ctx.globalAlpha = 0.22 + pulse * 0.16;
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffd166';
+    ctx.strokeStyle = '#fff7dc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const icon = augmentArt.get(pickup.augmentId);
+    if (imageReady(icon)) {
+      drawFit(icon, -r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+    } else {
+      // Generic fallback pickup icon: a bold plus (medical cross for Injury).
+      ctx.fillStyle = '#8f1d16';
+      ctx.fillRect(-r * 0.5, -r * 0.16, r, r * 0.32);
+      ctx.fillRect(-r * 0.16, -r * 0.5, r * 0.32, r);
+    }
+    ctx.restore();
+  }
+
+  function drawEffectTimer(player, ticksLeft) {
+    const artSize = view.mobile ? MOBILE_HEAD_ART_SIZE : HEAD_ART_SIZE;
+    const y = player.y + C.player.radius - artSize - 14;
+    const seconds = Math.max(1, Math.ceil(ticksLeft / TPS));
+    ctx.save();
+    ctx.font = `800 24px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(7, 11, 16, 0.85)';
+    ctx.strokeText(`${seconds}s`, player.x, y);
+    ctx.fillStyle = '#ff6b5b';
+    ctx.fillText(`${seconds}s`, player.x, y);
+    ctx.restore();
+  }
+
+  function drawShoe(player, color, dark, image, tint = false) {
     const pose = shoePose(player);
     const scale = C.player.shoeArtScale * (view.mobile ? 1 : 0.85);
     const w = (C.player.footHalfWidth + 3) * 2 * scale;
@@ -376,8 +434,18 @@ export function createRenderer(canvas, heads = []) {
       ctx.rotate(pose.tilt);
       ctx.scale(player.facing, 1);
       drawFit(image, -w / 2, -h / 2, w, h);
+      if (tint) {
+        ctx.fillStyle = 'rgba(255, 70, 55, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
       return;
+    }
+    if (tint) {
+      dark = '#8f241c';
+      color = '#ff8a7a';
     }
     ctx.fillStyle = dark;
     ctx.beginPath();
@@ -445,16 +513,23 @@ export function createRenderer(canvas, heads = []) {
     ctx.stroke();
   }
 
-  function drawPlayer(player, color, dark, head, shoeImage) {
+  function drawPlayer(player, color, dark, head, shoeImage, injuredTicks = 0, injuredShoe = null) {
     const r = C.player.radius;
     drawShadow(player.x, player.y, r, G - r - player.y);
 
+    let shoe = shoeImage;
+    let tint = false;
+    if (injuredTicks > 0) {
+      if (imageReady(injuredShoe)) shoe = injuredShoe;
+      else tint = true;
+    }
     // Rest/walk/jump: shoe sits under the head (head overlaps it from above).
     // Kick: once the boot swings up, draw it in front of the face.
     const inFront = (player.foot.swing || 0) > C.player.shoeFrontSwing;
-    if (!inFront) drawShoe(player, color, dark, shoeImage);
+    if (!inFront) drawShoe(player, color, dark, shoe, tint);
     drawHead(player, color, dark, head);
-    if (inFront) drawShoe(player, color, dark, shoeImage);
+    if (inFront) drawShoe(player, color, dark, shoe, tint);
+    if (injuredTicks > 0) drawEffectTimer(player, injuredTicks);
   }
 
   function drawHud(state) {
@@ -580,6 +655,11 @@ export function createRenderer(canvas, heads = []) {
     }
 
     const mapEntities = view.k !== 1 || view.highK !== 1;
+    const pickup = curr.augments?.pickup;
+    if (pickup) {
+      const pickupY = mapEntities ? entityY(pickup.y, C.ball.radius) : pickup.y;
+      drawPickup(pickup, pickupY, curr.tick || 0);
+    }
     const drawBallY = mapEntities ? entityY(ballY, C.ball.radius) : ballY;
     drawBall(ballX, drawBallY, art.ball);
 
@@ -593,7 +673,8 @@ export function createRenderer(canvas, heads = []) {
       const head = headArt.get(p.head) || defaultHead;
       const pose = interpolatePlayer(prevP, p, t);
       if (mapEntities) pose.y = entityY(pose.y, C.player.radius);
-      drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe);
+      const injuryTicks = effectTicks(curr, 'injury', i);
+      drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe, injuryTicks, art.shoeInjured);
     }
 
     drawHud(curr);

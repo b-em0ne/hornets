@@ -1,6 +1,11 @@
 // Match rules: phases, clock, goals, golden goal, kickoff resets.
 // Pure functions only. The state object is never mutated.
 import { CONFIG } from './config.js';
+import {
+  applyAugmentInputRules,
+  resetAugments,
+  stepAugments,
+} from './augments.js';
 import { stepPhysics } from './physics.js';
 import { PHASES, createMatchState, kickoffState } from './state.js';
 
@@ -30,6 +35,7 @@ export function createMatch(options = {}) {
       : null,
     heads: options.heads,
     map: options.map,
+    seed: options.seed,
   });
 }
 
@@ -99,7 +105,7 @@ export function advance(state, inputs) {
     }
 
     case PHASES.PLAYING: {
-      let next = stepPhysics(state, inputs);
+      let next = stepPhysics(state, applyAugmentInputRules(state, inputs));
       const events = [];
 
       const leftGoal = next.ball.x < 0 && next.ball.y > GOAL_TOP;
@@ -115,11 +121,13 @@ export function advance(state, inputs) {
           phaseTicks: GOAL_PAUSE_TICKS,
           lastScorer: scorer,
           score,
+          augments: resetAugments(next.augments),
           events: [{ type: 'goal', scorer }],
         };
       }
 
       next = tickClock(next, events);
+      if (next.phase === PHASES.PLAYING) next = stepAugments(next);
       return next;
     }
 
