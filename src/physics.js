@@ -658,6 +658,23 @@ function stepBall(ball, players, contacts, barriers) {
   return warnings;
 }
 
+// Ball-only trajectory preview used by the Expert bot. It runs the same
+// collision/step code as the live ball (gravity, drag, walls, floor, ceiling,
+// crossbars and the current barrier layout), just without players. This keeps
+// the prediction honest: no special-case arcs and no extra knowledge.
+export function predictBallTrajectory(ball, barrierLayout, ticks) {
+  const sample = cloneBall(ball);
+  const barriers = getBarrierRects(barrierLayout);
+  const contacts = { lastToucher: null };
+  const path = [{ x: sample.x, y: sample.y, vx: sample.vx, vy: sample.vy }];
+  const steps = Math.max(0, Math.floor(ticks));
+  for (let i = 0; i < steps; i += 1) {
+    stepBall(sample, [], contacts, barriers);
+    path.push({ x: sample.x, y: sample.y, vx: sample.vx, vy: sample.vy });
+  }
+  return path;
+}
+
 export function stepPhysics(state, inputs) {
   const source = Array.isArray(inputs) ? inputs : [];
   const players = state.players.map(clonePlayer);

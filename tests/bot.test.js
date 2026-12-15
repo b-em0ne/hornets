@@ -1,8 +1,8 @@
 import { CONFIG } from '../src/config.js';
 import { createBot } from '../src/bot.js';
-import { advance, createMatch } from '../src/game.js';
-import { stepPhysics } from '../src/physics.js';
-import { test, assert, assertEqual } from './harness.js';
+import { advance, createMatch, TIMING } from '../src/game.js';
+import { predictBallTrajectory, stepPhysics } from '../src/physics.js';
+import { test, assert, assertClose, assertEqual } from './harness.js';
 
 const C = CONFIG;
 const G = C.field.groundY;
@@ -63,6 +63,31 @@ function headToHead(a, b, ticks) {
       }
       const mine = swapped ? state.score[1] : state.score[0];
       const theirs = swapped ? state.score[0] : state.score[1];
+      result.aGoals += mine;
+      result.bGoals += theirs;
+      if (mine > theirs) result.aWins += 1;
+      else if (mine < theirs) result.bWins += 1;
+      else result.draws += 1;
+    }
+  }
+  return result;
+}
+
+// Full-length seeded matches, swapping sides so the arena's left/right bias
+// cannot flatter either difficulty.
+function fullMatchHeadToHead(a, b, seeds, ticks) {
+  const result = { matches: 0, aWins: 0, bWins: 0, draws: 0, aGoals: 0, bGoals: 0 };
+  for (const seed of seeds) {
+    for (const swapped of [false, true]) {
+      let state = createMatch({ phase: 'kickoff', seed: seed * 17 + (swapped ? 3 : 1) });
+      const first = make(swapped ? b : a, 0, seed * 2 + 1);
+      const second = make(swapped ? a : b, 1, seed * 2 + 2);
+      for (let tick = 0; tick < ticks && state.phase !== 'gameover'; tick += 1) {
+        state = advance(state, [first.input(state), second.input(state)]);
+      }
+      const mine = swapped ? state.score[1] : state.score[0];
+      const theirs = swapped ? state.score[0] : state.score[1];
+      result.matches += 1;
       result.aGoals += mine;
       result.bGoals += theirs;
       if (mine > theirs) result.aWins += 1;
@@ -231,6 +256,120 @@ test('difficulty ladder: hard beats medium beats easy, and easy is beatable', ()
 
   const beginnerHard = headToHead('beginner', 'hard', ticks);
   assert(beginnerHard.bWins >= 5, `hard should clearly beat a beginner, got ${beginnerHard.bWins} wins`);
+});
+
+test('expert trajectory prediction includes barrier, wall and floor bounces', () => {
+  const state = createMatch({ phase: 'playing', seed: 1, barrierLayout: 'barrier1' });
+  const players = state.players.map((player, index) => ({
+    ...player,
+    x: index === 0 ? 60 : 1220,
+    y: G - PR,
+    vx: 0,
+    vy: 0,
+    onGround: true,
+  }));
+  const start = {
+    ...state,
+    players,
+    ball: { ...state.ball, x: 640, y: 320, vx: 0, vy: -700 },
+  };
+  const path = predictBallTrajectory(start.ball, start.barrierLayout, 90);
+  let live = start;
+  let barrierBounce = false;
+  for (let index = 1; index < path.length; index += 1) {
+    live = stepPhysics(live, [{ ...IDLE }, { ...IDLE }]);
+    assertClose(live.ball.x, path[index].x, 1e-6, `predicted x drifted at tick ${index}`);
+    assertClose(live.ball.y, path[index].y, 1e-6, `predicted y drifted at tick ${index}`);
+    if (path[index].vy > 0 && path[index - 1].vy < 0 && path[index].y < 300) {
+      barrierBounce = true;
+    }
+  }
+  assert(barrierBounce, 'prediction missed the barrier bounce');
+
+  const wall = predictBallTrajectory(
+    { ...start.ball, x: 1180, y: 300, vx: 900, vy: 0 },
+    'none',
+    60,
+  );
+  assert(
+    wall.some((point, index) => index > 0 && point.vx < 0 && wall[index - 1].vx > 0),
+    'prediction missed the side-wall bounce',
+  );
+
+  const floor = predictBallTrajectory(
+    { ...start.ball, x: 300, y: 300, vx: 0, vy: 600 },
+    'none',
+    60,
+  );
+  assert(
+    floor.some((point, index) => index > 0 && point.vy < 0 && floor[index - 1].vy > 0),
+    'prediction missed the floor bounce',
+  );
+});
+
+test('expert clearly beats hard in 20 seeded full matches', () => {
+  // Ten seeds x both sides = 20 matches. Full matches include kickoff/goal
+  // pauses and golden goal, so allow up to three clock lengths of simulation.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const result = fullMatchHeadToHead(
+    'expert',
+    'hard',
+    seeds,
+    TIMING.durationTicks * 3,
+  );
+  const total = result.matches;
+  const winRate = result.aWins / total;
+  const lossRate = result.bWins / total;
+  const drawRate = result.draws / total;
+  const avgExpert = result.aGoals / total;
+  const avgHard = result.bGoals / total;
+  console.log(
+    `[expert vs hard] ${total} matches: expert wins ${result.aWins} (${(winRate * 100).toFixed(1)}%), ` +
+      `hard wins ${result.bWins} (${(lossRate * 100).toFixed(1)}%), ` +
+      `draws ${result.draws} (${(drawRate * 100).toFixed(1)}%); ` +
+      `average score expert ${avgExpert.toFixed(2)} - ${avgHard.toFixed(2)} hard`,
+  );
+  assertEqual(total, 20);
+  assert(winRate > 0.5, `expert should win clearly more than half, got ${winRate.toFixed(2)}`);
+  assert(winRate >= 0.6, `expert should be clearly stronger than hard, got ${winRate.toFixed(2)}`);
+  assert(result.aGoals > result.bGoals, 'expert should outscore hard');
+  assert(result.bWins >= 1, 'expert should not be unbeatable');
+});
+
+test('expert never sends kick input while injured', () => {
+  let state = createMatch({ phase: 'playing', seed: 5 });
+  state = {
+    ...state,
+    players: state.players.map((player, index) =>
+      index === 1 ? { ...player, x: 900, y: G - PR, facing: -1 } : player,
+    ),
+    ball: { ...state.ball, x: 848, y: G - PR + 30, vx: 0, vy: 0 },
+    augments: {
+      ...state.augments,
+      effects: [{ augmentId: 'injury', target: 1, ticksLeft: 600 }],
+    },
+  };
+  const bot = createBot({ difficulty: 'expert', playerIndex: 1, seed: 3 });
+  let kicked = false;
+  for (let tick = 0; tick < 90; tick += 1) {
+    const input = bot.input(state);
+    if (input.kick) kicked = true;
+    state = advance(state, [{ ...IDLE }, input]);
+    // Keep the ball in the boot's path so the only thing stopping a kick is
+    // the injury rule.
+    state = {
+      ...state,
+      ball: {
+        ...state.ball,
+        x: state.players[1].x - 52,
+        y: state.players[1].y + 30,
+        vx: 0,
+        vy: 0,
+      },
+    };
+  }
+  assert(!kicked, 'injured expert tried to kick');
+  assertEqual(state.players[1].kickTicks, 0, 'injured expert started a kick');
 });
 
 test('mode and difficulty survive kickoff and goals', () => {

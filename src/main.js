@@ -14,6 +14,7 @@ import { createUI } from './ui.js';
 
 const STORAGE_KEY = 'hornets.device';
 const HEADS_STORAGE_KEY = 'hornets.heads';
+const DIFFICULTY_STORAGE_KEY = 'hornets.difficulty';
 const IDLE_INPUT = { left: false, right: false, jump: false, kick: false };
 const SNAPSHOT_MS = 1000 / CONFIG.online.snapshotHz;
 const SNAPSHOT_EVERY_TICKS = Math.max(
@@ -68,6 +69,26 @@ function storedMapIndex() {
   return 0;
 }
 
+function storedDifficulty() {
+  try {
+    const value = localStorage.getItem(DIFFICULTY_STORAGE_KEY);
+    if (value && CONFIG.bot.difficulties[value]) return value;
+  } catch {
+    // Private mode: default difficulty.
+  }
+  return CONFIG.bot.defaultDifficulty;
+}
+
+function rememberDifficulty(value) {
+  if (!CONFIG.bot.difficulties[value]) return;
+  lastDifficulty = value;
+  try {
+    localStorage.setItem(DIFFICULTY_STORAGE_KEY, value);
+  } catch {
+    // Private mode: the choice simply is not remembered.
+  }
+}
+
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
@@ -81,10 +102,10 @@ let curr = createMatch();
 let currentScreen;
 let bot = null;
 let lastMode = 'local';
-let lastDifficulty = CONFIG.bot.defaultDifficulty;
+let lastDifficulty = storedDifficulty();
 let lastHeads = null;
 let pickMode = null;
-let pickDifficulty = CONFIG.bot.defaultDifficulty;
+let pickDifficulty = lastDifficulty;
 let picks = [storedHeadIndex(0, DEFAULT_HEAD_ID), storedHeadIndex(1, 'emre')];
 let mapPick = storedMapIndex();
 let mapScreen = false;
@@ -140,6 +161,7 @@ const ui = createUI({
   onResume: resume,
   onMenu: toMenu,
   onChooseDevice: chooseDevice,
+  onPickDifficulty: rememberDifficulty,
   onPickHead: (playerIndex, headIndex) => {
     if (!pickMode) return;
     const player = pickMode === 'local' ? playerIndex : 0;
@@ -1018,6 +1040,7 @@ const loop = createLoop({
 });
 
 ui.setDevice(device || detected);
+ui.selectDifficulty(lastDifficulty);
 sync();
 updateOrientation();
 loop.start();

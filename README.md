@@ -177,32 +177,49 @@ goes through exactly the same physics. It never mutates the state and never call
 `Math.random`; all its choices come from a seeded PRNG, so a match is
 reproducible from its seed.
 
-Each difficulty mixes three things:
+Each difficulty mixes a few tunable behaviours (all live in
+`CONFIG.bot.difficulties`):
 
-| | Easy | Medium | Hard |
-| --- | --- | --- | --- |
-| Reaction delay | 46 ticks (~0.77 s) | 18 ticks (~0.30 s) | 15 ticks (~0.25 s) |
-| Ball prediction | none | 0.13 s | 0.16 s |
-| Mistake chance (and how far it wanders) | 35%, ±110 px | 14%, ±80 px | 3%, ±35 px |
-| Idle lapses | 55% of mistakes | 16% | 5% |
-| Stand-off from the ball | far (1.3× reach) | close (0.7×) | hugs it (0.62×) |
-| Holds the line against a shot | never | often | always |
-| Jumps for a high ball | rarely | sometimes | often |
-| Kick chance / reach | 18% / 0.6× | 85% / 0.92× | 95% / 1× |
+| | Easy | Medium | Hard | Expert |
+| --- | --- | --- | --- | --- |
+| Reaction delay | 46 ticks (~0.77 s) | 18 ticks (~0.30 s) | 16 ticks (~0.27 s) | 3 ticks (~0.05 s) |
+| Ball prediction | none | 0.13 s | 0.14 s | exact 2 s sim (walls, floor, ceiling, barriers) |
+| Mistake chance (and how far it wanders) | 42%, ±110 px | 14%, ±80 px | 2%, ±35 px | 0.8%, ±16 px |
+| Idle lapses | 55% of mistakes | 16% | 5% | 8% |
+| Stand-off from the ball | far (1.3× reach) | close (0.7×) | hugs it (0.62×) | 0.52× shooting / 0.82× clearing |
+| Holds the line against a shot | never | often | always | always |
+| Jumps for a high ball | rarely | sometimes | often | almost always (98%) |
+| Kick chance / reach | 18% / 0.6× | 85% / 0.92× | 95% / 1× | 100% / 1× |
 
 The stand-off is the biggest skill axis: a bot that stands closer to the ball
 pushes it sooner, so better bots hug it. Easy hangs back, reacts slowly and
 mostly watches; Hard is almost always first to the ball.
 
 The bot perceives the ball with a delay (a snapshot queue), so reaction time is
-real: a faster bot literally sees newer information. It re-decides every 6 ticks
-(`bot.replanTicks`), deliberately independent of the reaction delay — tying the
-two together made similar delays behave wildly differently. Its plan combines
-goal-side positioning (with a defensive line so it never backs into its own net
-chasing an uncatchable ball), a block/“hold the line” behaviour against incoming
-shots, turning to face the opponent goal before kicking, and seeded mistakes. It
-aims the kick at where the boot actually passes mid-swing, not at its head
-centre. No rule in `physics.js` is bot-specific.
+real: a faster bot literally sees newer information. Easy/Medium/Hard re-decide
+every 6 ticks (`bot.replanTicks`), deliberately independent of the reaction
+delay — tying the two together made similar delays behave wildly differently.
+Their plan combines goal-side positioning (with a defensive line so it never
+backs into its own net chasing an uncatchable ball), a block/“hold the line”
+behaviour against incoming shots, turning to face the opponent goal before
+kicking, and seeded mistakes. They aim the kick at where the boot actually
+passes mid-swing, not at its head centre. No rule in `physics.js` is
+bot-specific.
+
+**Expert** is a separate decision layer in `src/bot.js`, still returning only
+`{left, right, jump, kick}` and reading only what a player can see (plus its own
+injury effect). Every 4 ticks it runs the same ball step as the live game
+(`predictBallTrajectory` in `src/physics.js`) for up to 120 ticks, including
+gravity, drag, walls, floor, ceiling, crossbars and the current barrier layout.
+It defends by picking the earliest reachable point on that path while staying
+goal-side, attacks by meeting the ball further upfield, recovers on the ground
+after jumping, and times kicks against the real boot swing window (it taps for
+one swing rather than spamming). It only chases an augment pickup when it is
+nearby, the ball is not threatening its own goal, and the pickup is not deep in
+its own half. It never sends kick input while injured. Rare seeded mistakes and
+idle lapses keep it fallible, and its kick reach is the same as Hard's — its
+edge comes from decisions, not extra power or reach. The difficulty choice is
+remembered in `localStorage` (`hornets.difficulty`) and restored on the menu.
 
 ## Rules
 
@@ -349,6 +366,12 @@ expires; mode and difficulty survive kickoff, goals and full time. The ladder
 test plays 1,600 ticks per match over four seeds with both sides swapped (eight
 matches per pairing) and checks that Hard beats Medium and Easy, Medium beats
 Easy, a beginner-style policy beats Easy, and Hard clearly beats that beginner.
+The Expert suite checks that the trajectory predictor matches live ball physics
+through barrier, wall and floor bounces, that an injured Expert never sends kick
+input, and plays **20 seeded full Expert-vs-Hard matches** (10 seeds × both
+sides), printing win rates and average score; Expert must win clearly more than
+half but still lose matches (currently **16–4, 80% wins, average score
+20.75–15.10**).
 
 Head-to-head measurements that set the presets (full 90 s matches, four seeds,
 both sides swapped, eight matches per pairing):
@@ -360,6 +383,7 @@ both sides swapped, eight matches per pairing):
 | Medium vs Easy | 8–0 | 104–18 |
 | Beginner policy vs Easy | 7–0 (1 draw) | 79–28 |
 | Beginner policy vs Hard | 0–8 | 18–114 |
+| Expert vs Hard (20 full matches) | 16–4 | 415–302 |
 
 ## Debug helpers (dev only)
 
@@ -377,7 +401,7 @@ The hook does not exist without the query flag.
 
 ## Verified so far
 
-- `npm test`: 41/41 passing in Node; the same suites pass in Chrome at `/tests/`.
+- `node tests/run-node.mjs`: 70/70 passing in Node; the same suites pass in Chrome at `/tests/`.
 - Boot rendering, checked frame by frame with the debug tick hook and a paused
   frame: at rest the boot sits under the chin with its sole on the ground line
   (foot centre `y + 28`, half-height 10 → bottom exactly at 640); during a kick
@@ -584,3 +608,14 @@ device.
   display font). Players can now walk into either goal net while below the
   crossbar; `tests/movement.test.js` covers entering the net, the bar blocking
   high heads, and staying under the crossbar inside the net (65 tests pass).
+
+- **Expert bot difficulty** - added an **Expert** menu chip above Hard, with
+  the last chosen difficulty persisted in `localStorage`. Expert reacts in 3
+  ticks, predicts the ball with the same step as live physics (walls, floor,
+  ceiling, crossbars, barriers), defends goal-side at the earliest reachable
+  point, attacks upfield, recovers after jumps, times kicks against the boot
+  swing, chases only safe pickups, and never kicks while injured. All tuning
+  lives in `CONFIG.bot.difficulties.expert`; Easy/Medium/Hard are unchanged.
+  Added `predictBallTrajectory` and three tests, including 20 seeded
+  Expert-vs-Hard full matches (16–4, 80% Expert wins, average 20.75–15.10);
+  70 tests pass.

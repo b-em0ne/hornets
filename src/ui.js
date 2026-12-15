@@ -5,6 +5,7 @@ export function createUI({
   onResume,
   onMenu,
   onChooseDevice,
+  onPickDifficulty,
   onPickHead,
   onBack,
   onConfirmHeads,
@@ -198,6 +199,7 @@ export function createUI({
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', String(active));
     }
+    if (onPickDifficulty) onPickDifficulty(value);
   }
 
   function setDevice(value) {

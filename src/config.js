@@ -211,6 +211,41 @@ export const CONFIG = {
         kickChance: 0.95,
         kickRange: 1,
       },
+      expert: {
+        expert: true,
+        // Three ticks of reaction time: fast, but still visibly human.
+        reactionTicks: 3,
+        replanTicks: 4,
+        // Exact ball simulation (arena + barriers) for the next two seconds.
+        predictionTicks: 120,
+        planLookaheadTicks: 28,
+        interceptWindowTicks: 90,
+        interceptReachMargin: 24,
+        // Kick timing is checked against the whole boot swing.
+        kickLookaheadTicks: 12,
+        // Same reach as Hard: Expert wins through timing, not extra range.
+        kickRange: 1,
+        frontTolerance: 8,
+        shotStandOff: 0.62,
+        clearStandOff: 0.82,
+        deadzone: 1.5,
+        jumpChance: 0.98,
+        jumpLeadTicks: 8,
+        jumpRange: 120,
+        jumpAboveFactor: 0.7,
+        jumpHoldTicks: 4,
+        kickChance: 1,
+        // Rare, small mistakes keep it beatable without making it sloppy.
+        mistakeChance: 0.008,
+        idleChance: 0.08,
+        mistakeRange: 16,
+        // Only chase a pickup when it is close and the own goal is safe.
+        pickupChance: 0.7,
+        pickupRange: 420,
+        pickupSafetyDistance: 300,
+        defensiveLineOffset: 96,
+        defensiveBallSpeed: 60,
+      },
     },
   },
 

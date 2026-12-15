@@ -4,12 +4,14 @@
 import { CONFIG } from './config.js';
 import { hasEffect } from './augments.js';
 import { clamp } from './math.js';
-import { footPose } from './physics.js';
+import { footPose, predictBallTrajectory } from './physics.js';
 
 const C = CONFIG;
 const W = C.world.width;
 const MIN_X = C.player.radius + C.player.wallInset;
 const MAX_X = W - C.player.radius - C.player.wallInset;
+const DT = 1 / C.loop.ticksPerSecond;
+const KICK_REACH = C.ball.radius + C.player.footRadius + C.player.kick.reachBonus;
 
 // Small deterministic PRNG (mulberry32). No Math.random: replays and tests stay
 // reproducible and the simulation remains a pure function of its inputs.
@@ -53,12 +55,191 @@ export function createBot({
   const replanTicks = Math.max(1, preset.replanTicks ?? C.bot.replanTicks);
   let tick = 0;
   let plan = { targetX: null, idle: false, allowJump: false, allowKick: false };
+  let expertPlan = null;
+  let planAge = 0;
   let jumpPulse = 0;
   let kickPulse = 0;
 
   function perceive() {
     const index = Math.max(0, history.length - 1 - preset.reactionTicks);
     return history[index];
+  }
+
+  function pathAt(path, index) {
+    if (!path || !path.length) return null;
+    const clamped = Math.max(0, Math.min(path.length - 1, Math.floor(index)));
+    return path[clamped];
+  }
+
+  function isDangerous(ball) {
+    const onMySide = attackDir > 0 ? ball.x < W / 2 : ball.x > W / 2;
+    const comingAtMe =
+      attackDir > 0 ? ball.vx < -preset.defensiveBallSpeed : ball.vx > preset.defensiveBallSpeed;
+    return onMySide && comingAtMe;
+  }
+
+  function pickupIsSimpleAndSafe(pickup, ball, dangerous) {
+    if (!pickup || dangerous) return false;
+    const nearOwnGoal =
+      attackDir > 0
+        ? ball.x < preset.pickupSafetyDistance
+        : ball.x > W - preset.pickupSafetyDistance;
+    if (nearOwnGoal) return false;
+    return Math.abs(pickup.x - ball.x) <= preset.pickupRange;
+  }
+
+  function makeExpertPlan(state, seen) {
+    // Same ball step as the live game, with no players in the way, so wall,
+    // floor, ceiling, crossbar and barrier bounces are all included.
+    const path = predictBallTrajectory(seen.ball, state.barrierLayout, preset.predictionTicks);
+    const dangerous = isDangerous(seen.ball);
+    const mode = dangerous ? 'defend' : 'attack';
+    const standOff =
+      (C.player.radius + C.ball.radius) *
+      (mode === 'defend' ? preset.clearStandOff : preset.shotStandOff);
+
+    let pickupDir = 0;
+    if (
+      seen.pickup &&
+      random() < preset.pickupChance &&
+      pickupIsSimpleAndSafe(seen.pickup, seen.ball, dangerous)
+    ) {
+      pickupDir = seen.pickup.x >= seen.ball.x ? 1 : -1;
+    }
+
+    const mistake = random() < preset.mistakeChance;
+    const idle = mistake && random() < preset.idleChance;
+    const mistakeOffset = mistake && !idle ? (random() * 2 - 1) * preset.mistakeRange : 0;
+
+    return {
+      path,
+      mode,
+      standOff,
+      pickupDir,
+      idle,
+      mistakeOffset,
+      allowJump: random() < preset.jumpChance,
+      allowKick: random() < preset.kickChance,
+    };
+  }
+
+  function chooseIntercept(path, me, startIndex) {
+    const end = Math.min(path.length - 1, startIndex + preset.interceptWindowTicks);
+    for (let index = startIndex; index <= end; index += 1) {
+      const point = path[index];
+      const travel =
+        C.player.moveSpeed * ((index - startIndex) * DT) + preset.interceptReachMargin;
+      if (Math.abs(point.x - me.x) <= travel) return point;
+    }
+    return pathAt(path, end) || pathAt(path, path.length - 1);
+  }
+
+  function expertTargetX(me) {
+    if (!expertPlan || expertPlan.idle) return me.x;
+    const start = preset.reactionTicks + planAge;
+    let target;
+
+    if (expertPlan.pickupDir) {
+      const point = pathAt(expertPlan.path, start + preset.planLookaheadTicks);
+      target = point.x - expertPlan.pickupDir * expertPlan.standOff;
+    } else if (expertPlan.mode === 'defend') {
+      const intercept = chooseIntercept(expertPlan.path, me, start);
+      target = intercept.x - attackDir * expertPlan.standOff;
+      const line =
+        (attackDir > 0 ? 0 : W) + attackDir * (C.player.radius + preset.defensiveLineOffset);
+      target = attackDir > 0 ? Math.max(target, line) : Math.min(target, line);
+    } else {
+      const point = pathAt(expertPlan.path, start + preset.planLookaheadTicks);
+      target = point.x - attackDir * expertPlan.standOff;
+    }
+
+    return clamp(target + expertPlan.mistakeOffset, MIN_X, MAX_X);
+  }
+
+  function expertShouldJump(me) {
+    if (!expertPlan?.allowJump || !me.onGround) return false;
+    const ball = pathAt(
+      expertPlan.path,
+      preset.reactionTicks + planAge + preset.jumpLeadTicks,
+    );
+    if (!ball) return false;
+    const above = ball.y < me.y - C.player.radius * preset.jumpAboveFactor;
+    const near = Math.abs(ball.x - me.x) < preset.jumpRange;
+    const inFront =
+      attackDir > 0
+        ? ball.x > me.x - preset.frontTolerance
+        : ball.x < me.x + preset.frontTolerance;
+    return above && near && inFront;
+  }
+
+  function expertShouldKick(me) {
+    if (!expertPlan?.allowKick) return false;
+    const start = preset.reactionTicks + planAge;
+    const startSwing = clamp(me.foot?.swing || 0, 0, 1);
+    const swingTicks = C.player.kick.swingTicks;
+    const reach = KICK_REACH * preset.kickRange;
+
+    for (let ahead = 1; ahead <= preset.kickLookaheadTicks; ahead += 1) {
+      const ball = pathAt(expertPlan.path, start + ahead);
+      if (!ball) break;
+      const swing = Math.min(1, startSwing + ahead / swingTicks);
+      const pose = footPose(me.x, me.y, me.facing, swing);
+      const distance = Math.hypot(ball.x - pose.x, ball.y - pose.y);
+      const inFront =
+        attackDir > 0
+          ? ball.x > me.x - preset.frontTolerance
+          : ball.x < me.x + preset.frontTolerance;
+      if (distance <= reach && inFront) return true;
+    }
+    return false;
+  }
+
+  function expertInput(state, me, seen) {
+    if (!expertPlan || planAge >= preset.replanTicks) {
+      expertPlan = makeExpertPlan(state, seen);
+      planAge = 0;
+    } else {
+      planAge += 1;
+    }
+
+    const targetX = expertTargetX(me);
+    let left = false;
+    let right = false;
+    if (!expertPlan.idle) {
+      const dx = targetX - me.x;
+      left = dx < -preset.deadzone;
+      right = dx > preset.deadzone;
+    }
+
+    if (expertShouldJump(me)) {
+      jumpPulse = Math.max(jumpPulse, preset.jumpHoldTicks);
+    }
+
+    const injured = hasEffect(state, 'injury', playerIndex);
+    const facingAttack = attackDir > 0 ? me.facing > 0 : me.facing < 0;
+    if (injured) {
+      kickPulse = 0;
+    } else if (me.kickCooldown <= 0 && kickPulse <= 0) {
+      if (!facingAttack) {
+        // Turn towards the opponent goal before committing to the swing.
+        left = attackDir < 0;
+        right = attackDir > 0;
+      } else if (expertShouldKick(me)) {
+        // Hold through the active swing, then release; this is the same tap a
+        // human gets by pressing and letting go after the boot connects.
+        kickPulse = Math.max(kickPulse, C.player.kick.swingTicks + 1);
+      }
+    }
+
+    const output = {
+      left,
+      right: right && !left,
+      jump: jumpPulse > 0,
+      kick: !injured && kickPulse > 0,
+    };
+    if (jumpPulse > 0) jumpPulse -= 1;
+    if (kickPulse > 0) kickPulse -= 1;
+    return output;
   }
 
   function makePlan(seen, myX) {
@@ -121,11 +302,13 @@ export function createBot({
     if (history.length > historyLimit) history.shift();
 
     const me = state.players[playerIndex];
+    const seen = perceive();
+    if (preset.expert) return expertInput(state, me, seen);
+
     if (plan.targetX === null || (tick - 1) % replanTicks === 0) {
-      plan = makePlan(perceive(), me.x);
+      plan = makePlan(seen, me.x);
     }
 
-    const seen = perceive();
     const ball = seen.ball;
 
     let left = false;
