@@ -86,7 +86,7 @@ export const CONFIG = {
   },
 
   ball: {
-    radius: 20,
+    radius: MOBILE_PROFILE ? 21 : 20,
     gravity: 1700,
     airDragPerSecond: 0.22,
     maxSpeed: 1600,

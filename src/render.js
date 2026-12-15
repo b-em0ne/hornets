@@ -26,7 +26,7 @@ const MOBILE_BG_H = 780;
 const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
 const MOBILE_GOAL_TOP_Y = 393;
-const MOBILE_GROUND_Y = 590;
+const MOBILE_GROUND_Y = 604;
 // background.png (2944x1440): painted front posts/crossbar/ground pixels.
 const DESKTOP_BG_W = 2944;
 const DESKTOP_BG_H = 1440;
