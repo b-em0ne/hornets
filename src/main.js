@@ -1,6 +1,7 @@
 // Bootstrap: wires canvas, input, rules, loop and overlay together.
 import { CONFIG, TITLE } from './config.js';
 import { createBot } from './bot.js';
+import { loadBarrierLayouts } from './barriers.js';
 import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
 import { DEFAULT_HEAD_ID, loadHeads } from './heads.js';
 import { createKeyboardInput } from './input.js';
@@ -20,6 +21,7 @@ const SNAPSHOT_EVERY_TICKS = Math.max(
   Math.round(CONFIG.loop.ticksPerSecond / CONFIG.online.snapshotHz),
 );
 const heads = await loadHeads();
+await loadBarrierLayouts();
 
 function detectDevice() {
   const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;

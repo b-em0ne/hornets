@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.25`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.26`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -551,3 +551,12 @@ device.
   and physical foot rest shift forward/right for right-facing heads, mirrored
   left), kick power raised desktop 1000?1080 and mobile `kickPowerX/Y`
   640?700; hard bot retuned to keep the difficulty ladder (56 tests pass).
+
+- **Ball-only barriers** ? `assets/barriers/barriers.json` defines `none`,
+  `barrier1` (center platform) and `barrier2` (symmetric twin platforms).
+  Seeded layout id is stored in `state.barrierLayout` and sent in online
+  snapshots. Barriers collide with the ball only (no player code); validation
+  derives the reach-safe bottom from jumpSpeed/gravity/head radius +
+  `barrierReachMargin: 40`, checks ceiling/side/gap/symmetry rules and warns on
+  JSON violations. Pickups avoid barrier interiors; barriers draw in front of
+  the background and behind players. Added `tests/barriers.test.js` (62 total).

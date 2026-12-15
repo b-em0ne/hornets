@@ -36,6 +36,7 @@ export function createMatch(options = {}) {
     heads: options.heads,
     map: options.map,
     seed: options.seed,
+    barrierLayout: options.barrierLayout,
   });
 }
 

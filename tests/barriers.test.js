@@ -1,0 +1,126 @@
+import { CONFIG } from '../src/config.js';
+import {
+  circleHitsBarrier,
+  getBarrierRects,
+  highestHeadTopY,
+  maxBarrierBottomY,
+  pickBarrierLayout,
+  validateBarrierLayout,
+} from '../src/barriers.js';
+import { advance, createMatch } from '../src/game.js';
+import { stepPhysics } from '../src/physics.js';
+import { test, assert, assertClose, assertEqual } from './harness.js';
+
+const C = CONFIG;
+const IDLE = { left: false, right: false, jump: false, kick: false };
+const IDLE_INPUTS = [{ ...IDLE }, { ...IDLE }];
+
+test('barrier reach limit is computed from jump, gravity and head radius', () => {
+  const jumpHeight = (C.player.jumpSpeed ** 2) / (2 * C.player.gravity);
+  const expectedTop = C.field.groundY - C.player.radius * 2 - jumpHeight;
+  assertClose(highestHeadTopY(), expectedTop, 1e-9, 'highest head top');
+  assertClose(
+    maxBarrierBottomY(),
+    expectedTop - C.barriers.barrierReachMargin,
+    1e-9,
+    'reach-safe barrier bottom',
+  );
+  assertEqual(C.barriers.barrierReachMargin, 40);
+});
+
+test('shipped barrier layouts obey reach, ceiling, gap and symmetry rules', () => {
+  const warns = [];
+  for (const id of ['none', 'barrier1', 'barrier2']) {
+    const layout = { id, barriers: getBarrierRects(id) };
+    const issues = validateBarrierLayout(layout, CONFIG, (msg) => warns.push(msg));
+    assertEqual(issues, [], `${id} should be valid`);
+  }
+  assertEqual(warns, []);
+});
+
+test('validation logs a warning when a barrier dips into head reach', () => {
+  const warnings = [];
+  const bad = {
+    id: 'bad',
+    barriers: [{ x: 490, y: 300, width: 300, height: 40 }],
+  };
+  const issues = validateBarrierLayout(bad, CONFIG, (msg) => warnings.push(msg));
+  assert(issues.length > 0, 'invalid barrier not rejected');
+  assert(warnings.length === 1 && /breaks the barrier rule/.test(warnings[0]));
+});
+
+test('layout choice is seeded and reproducible, all three layouts exist', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const a = pickBarrierLayout(seed);
+    const b = pickBarrierLayout(seed);
+    assertEqual(a, b, 'same seed picked different barrier layouts');
+    seen.add(a);
+  }
+  for (const id of ['none', 'barrier1', 'barrier2']) assert(seen.has(id), `${id} unreachable`);
+  const stateA = createMatch({ phase: 'playing', seed: 99 });
+  const stateB = createMatch({ phase: 'playing', seed: 99 });
+  assertEqual(stateA.barrierLayout, stateB.barrierLayout);
+  assertEqual(createMatch({ phase: 'playing' }).barrierLayout, 'none');
+});
+
+test('ball bounces off a barrier while players ignore barriers', () => {
+  let state = createMatch({ phase: 'playing', barrierLayout: 'barrier1' });
+  const rect = getBarrierRects('barrier1')[0];
+  const R = C.ball.radius;
+  state = {
+    ...state,
+    ball: { ...state.ball, x: rect.x + rect.width / 2, y: rect.y + rect.height + 90, vx: 0, vy: -900 },
+  };
+  let minY = state.ball.y;
+  let bounced = false;
+  for (let i = 0; i < 80; i += 1) {
+    state = stepPhysics(state, IDLE_INPUTS);
+    minY = Math.min(minY, state.ball.y);
+    if (state.ball.vy > 0) bounced = true;
+  }
+  assert(minY >= rect.y + rect.height + R - 1, `ball tunnelled through barrier to y=${minY}`);
+  assert(bounced, 'ball did not bounce off barrier');
+
+  // A player jumping under the barrier is never blocked or pushed by it.
+  let playerState = createMatch({ phase: 'playing', barrierLayout: 'barrier1' });
+  playerState = {
+    ...playerState,
+    players: playerState.players.map((p, i) => ({
+      ...p,
+      x: i === 0 ? rect.x + rect.width / 2 : 1100,
+      y: C.field.groundY - C.player.radius,
+      vx: 0,
+      vy: 0,
+      onGround: true,
+    })),
+  };
+  for (let i = 0; i < 30; i += 1) {
+    playerState = advance(playerState, [{ ...IDLE, jump: true }, { ...IDLE }]);
+  }
+  const headTop = playerState.players[0].y - C.player.radius;
+  assert(headTop > maxBarrierBottomY(), 'player head reached barrier zone');
+});
+
+test('pickups never spawn inside barriers', () => {
+  for (const layoutId of ['barrier1', 'barrier2']) {
+    const rects = getBarrierRects(layoutId);
+    for (let seed = 1; seed <= 25; seed += 1) {
+      let state = createMatch({ phase: 'playing', seed, barrierLayout: layoutId });
+      state = {
+        ...state,
+        augments: { ...state.augments, spawnTicks: 1 },
+        ball: { ...state.ball, x: 30, y: 100, vx: 0, vy: 0 },
+      };
+      state = advance(state, IDLE_INPUTS);
+      const pickup = state.augments.pickup;
+      assert(pickup, 'pickup did not spawn');
+      for (const rect of rects) {
+        assert(
+          !circleHitsBarrier(pickup.x, pickup.y, pickup.radius, rect),
+          `pickup overlapped barrier in ${layoutId} seed ${seed}`,
+        );
+      }
+    }
+  }
+});

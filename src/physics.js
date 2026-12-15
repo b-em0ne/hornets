@@ -1,5 +1,6 @@
 // Pure physics: input -> next state. No DOM, no canvas, no timers, no randomness.
 import { CONFIG } from './config.js';
+import { getBarrierRects } from './barriers.js';
 import {
   clamp,
   clampSpeed,
@@ -272,6 +273,62 @@ function collideArena(ball, h) {
   return grounded;
 }
 
+// Ball-only barrier collision (circle vs axis-aligned rectangle). Players are
+// intentionally excluded: layouts must keep barriers above head reach.
+function collideBarriers(ball, barriers, h) {
+  if (!barriers || !barriers.length) return;
+  const R = C.ball.radius;
+  const e = C.ball.wallBounce;
+  for (const rect of barriers) {
+    const nearestX = clamp(ball.x, rect.x, rect.x + rect.width);
+    const nearestY = clamp(ball.y, rect.y, rect.y + rect.height);
+    let dx = ball.x - nearestX;
+    let dy = ball.y - nearestY;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist >= R) continue;
+
+    let nx;
+    let ny;
+    let depth;
+    if (dist > 1e-6) {
+      nx = dx / dist;
+      ny = dy / dist;
+      depth = R - dist;
+    } else {
+      // Centre is inside the rectangle: push out through the closest edge.
+      const left = ball.x - rect.x;
+      const right = rect.x + rect.width - ball.x;
+      const top = ball.y - rect.y;
+      const bottom = rect.y + rect.height - ball.y;
+      const min = Math.min(left, right, top, bottom);
+      if (min === top) {
+        nx = 0;
+        ny = -1;
+        depth = R + top;
+      } else if (min === bottom) {
+        nx = 0;
+        ny = 1;
+        depth = R + bottom;
+      } else if (min === left) {
+        nx = -1;
+        ny = 0;
+        depth = R + left;
+      } else {
+        nx = 1;
+        ny = 0;
+        depth = R + right;
+      }
+    }
+    ball.x += nx * depth;
+    ball.y += ny * depth;
+    const vn = ball.vx * nx + ball.vy * ny;
+    if (vn < 0) {
+      ball.vx -= (1 + e) * vn * nx;
+      ball.vy -= (1 + e) * vn * ny;
+    }
+  }
+}
+
 function overlapsHead(ball, player, slack = 0.75) {
   const minDist = C.ball.radius + C.player.radius - slack;
   const dx = ball.x - player.x;
@@ -488,7 +545,7 @@ function enforceArenaSafetyNet(ball, warnings) {
   warnings.push(`ball escaped the arena at ${where}; returned to play`);
 }
 
-function stepBall(ball, players, contacts) {
+function stepBall(ball, players, contacts, barriers) {
   const warnings = [];
   const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
   const steps = clamp(
@@ -534,6 +591,7 @@ function stepBall(ball, players, contacts) {
         if (tryKick(ball, player, contacts)) touched = true;
       }
       if (collideArena(ball, h)) grounded = true;
+      collideBarriers(ball, barriers, h);
       clampSpeed(ball, C.ball.maxSpeed);
 
       if (pinched || !touched) break;
@@ -542,8 +600,9 @@ function stepBall(ball, players, contacts) {
     const trapping = players.filter((player) => overlapsHead(ball, player));
     if (trapping.length >= 2) squeezeEscape(ball, trapping);
 
-    // Hard constraints last: floor, walls, crossbars and ceiling win.
+    // Hard constraints last: floor, walls, crossbars, barriers and ceiling win.
     if (collideArena(ball, h)) grounded = true;
+    collideBarriers(ball, barriers, h);
     clampSpeed(ball, C.ball.maxSpeed);
   }
 
@@ -580,7 +639,8 @@ export function stepPhysics(state, inputs) {
 
   const ball = cloneBall(state.ball);
   const contacts = { lastToucher: null };
-  const warnings = stepBall(ball, players, contacts);
+  const barriers = getBarrierRects(state.barrierLayout);
+  const warnings = stepBall(ball, players, contacts, barriers);
 
   for (const player of players) {
     if (player.kickCooldown > 0) player.kickCooldown -= 1;

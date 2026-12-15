@@ -1,0 +1,22 @@
+[
+  {
+    "id": "none",
+    "name": "No Barriers",
+    "barriers": []
+  },
+  {
+    "id": "barrier1",
+    "name": "Center Platform",
+    "barriers": [
+      { "x": 490, "y": 185, "width": 300, "height": 26 }
+    ]
+  },
+  {
+    "id": "barrier2",
+    "name": "Twin Platforms",
+    "barriers": [
+      { "x": 300, "y": 230, "width": 220, "height": 24 },
+      { "x": 760, "y": 230, "width": 220, "height": 24 }
+    ]
+  }
+]

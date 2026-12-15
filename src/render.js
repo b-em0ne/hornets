@@ -1,6 +1,7 @@
 // Canvas rendering only. Reads state, never mutates it, never runs rules.
 import { CONFIG } from './config.js';
 import { AUGMENTS, effectTicks } from './augments.js';
+import { getBarrierLayout } from './barriers.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
 import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { clamp, lerp } from './math.js';
@@ -380,6 +381,34 @@ export function createRenderer(canvas, heads = []) {
     };
   }
 
+  function drawBarriers(state) {
+    const layout = getBarrierLayout(state.barrierLayout);
+    if (!layout || !layout.barriers.length) return;
+    for (const rect of layout.barriers) {
+      const y = G - (G - rect.y) * view.k;
+      const h = rect.height * view.k;
+      const radius = Math.min(10, h / 2);
+      ctx.save();
+      const fill = ctx.createLinearGradient(0, y, 0, y + h);
+      fill.addColorStop(0, '#3a5a72');
+      fill.addColorStop(1, '#152532');
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#93bdd8';
+      ctx.lineWidth = 2.5;
+      roundRect(ctx, rect.x, y, rect.width, h, radius);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(rect.x + 8, y + 3.5, rect.width - 16, 2);
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(rect.x + 12, y + h / 2, 3, 0, Math.PI * 2);
+      ctx.arc(rect.x + rect.width - 12, y + h / 2, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawPickup(pickup, mappedY, tick = 0) {
     if (!pickup) return;
     const r = pickup.radius;
@@ -661,6 +690,7 @@ export function createRenderer(canvas, heads = []) {
     }
 
     const mapEntities = view.k !== 1 || view.highK !== 1;
+    drawBarriers(curr);
     const pickup = curr.augments?.pickup;
     if (pickup) {
       const pickupY = mapEntities ? entityY(pickup.y, C.ball.radius) : pickup.y;

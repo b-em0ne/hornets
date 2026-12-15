@@ -2,6 +2,7 @@
 // State stays JSON-serialisable: only ids, positions and tick counters live in
 // state.augments; the effect function is invoked by the fixed-step rules.
 import { CONFIG } from './config.js';
+import { circleHitsBarrier, getBarrierRects } from './barriers.js';
 
 const TPS = CONFIG.loop.ticksPerSecond;
 const A = CONFIG.augments;
@@ -69,19 +70,30 @@ export function resetAugments(augments, seed = A.seed) {
   };
 }
 
-function spawnPickup(augments) {
-  const minX = A.bounds.minX;
-  const maxX = A.bounds.maxX;
-  const minY = A.bounds.minY;
-  const maxY = A.bounds.maxY;
+function spawnPickup(augments, layoutId) {
+  const minX = Math.ceil(A.bounds.minX);
+  const maxX = Math.floor(A.bounds.maxX);
+  const minY = Math.ceil(A.bounds.minY);
+  const maxY = Math.floor(A.bounds.maxY);
   let rng = augments.rng;
   const pick = rollRange(rng, 0, AUGMENTS.length - 1);
   rng = pick.rng;
   const augment = AUGMENTS[pick.value];
-  const x = rollRange(rng, Math.ceil(minX), Math.floor(maxX));
-  rng = x.rng;
-  const y = rollRange(rng, Math.ceil(minY), Math.floor(maxY));
-  rng = y.rng;
+  const barriers = getBarrierRects(layoutId);
+  let px = minX;
+  let py = minY;
+  for (let attempt = 0; attempt < 48; attempt += 1) {
+    const x = rollRange(rng, minX, maxX);
+    rng = x.rng;
+    const y = rollRange(rng, minY, maxY);
+    rng = y.rng;
+    px = x.value;
+    py = y.value;
+    const blocked = barriers.some((rect) =>
+      circleHitsBarrier(px, py, A.pickupRadius, rect, 4),
+    );
+    if (!blocked) break;
+  }
   const nextSpawn = rollRange(
     rng,
     secondsToTicks(A.spawnMinSeconds),
@@ -93,8 +105,8 @@ function spawnPickup(augments) {
     spawnTicks: nextSpawn.value,
     pickup: {
       augmentId: augment.id,
-      x: x.value,
-      y: y.value,
+      x: px,
+      y: py,
       radius: A.pickupRadius,
       ttlTicks: secondsToTicks(A.pickupTtlSeconds),
     },
@@ -130,7 +142,7 @@ export function stepAugments(state) {
   let rng = current.rng;
   let spawnTicks = current.spawnTicks - 1;
   if (spawnTicks <= 0 && !pickup) {
-    const spawned = spawnPickup({ ...current, rng });
+    const spawned = spawnPickup({ ...current, rng }, state.barrierLayout);
     rng = spawned.rng;
     spawnTicks = spawned.spawnTicks;
     pickup = spawned.pickup;

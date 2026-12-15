@@ -135,6 +135,11 @@ export const CONFIG = {
     kickoffBallHeight: 300,
   },
 
+  barriers: {
+    barrierReachMargin: 40,
+    sideMargin: 180,
+  },
+
   augments: {
     seed: 0x7a3c19e5,
     spawnMinSeconds: 8,
@@ -147,7 +152,7 @@ export const CONFIG = {
   },
 
   online: {
-    protocolVersion: 6,
+    protocolVersion: 7,
     roomPrefix: 'hornets-room-',
     roomCodeLength: 5,
     roomAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',

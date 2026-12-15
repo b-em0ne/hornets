@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
 import { DEFAULT_MAP_ID } from './maps.js';
 import { createAugmentState, resetAugments } from './augments.js';
+import { DEFAULT_BARRIER_LAYOUT, pickBarrierLayout } from './barriers.js';
 
 export const PHASES = Object.freeze({
   MENU: 'menu',
@@ -57,8 +58,11 @@ export function createBall(overrides = {}) {
 }
 
 export function createMatchState(options = {}) {
-  const { heads, map, seed, ...rest } = options;
+  const { heads, map, seed, barrierLayout, ...rest } = options;
   const headIds = Array.isArray(heads) ? heads : [];
+  const layoutId =
+    barrierLayout ||
+    (seed !== undefined ? pickBarrierLayout(seed) : DEFAULT_BARRIER_LAYOUT);
   return {
     tick: 0,
     phase: PHASES.MENU,
@@ -71,6 +75,7 @@ export function createMatchState(options = {}) {
     winner: null,
     mode: 'local',
     map: map || DEFAULT_MAP_ID,
+    barrierLayout: layoutId,
     botDifficulty: null,
     players: [
       createPlayer(0, headIds[0] || DEFAULT_HEAD_ID),
