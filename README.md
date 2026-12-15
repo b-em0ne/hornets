@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.21`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.22`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -520,3 +520,12 @@ device.
   `assets/heads/heads.json` (8 heads total, compact picker on short phone
   screens) and widened the kick foot hitbox (`footRadius` 24 desktop / 28
   mobile); hard bot reaction delay retuned to 14 ticks for the ladder.
+
+- **Mobile tuning + kick overhaul (mobile only)** ? mobile floor dropped 16
+  logical px (`groundY` 656, painted ground target shifts with it), ball radius
+  22 and higher mobile bounce; mobile shoes lowered (`shoeOffsetY` 58). Mobile
+  kick uses a swept lower/front arc hitbox, a 5-frame active window with 4-tick
+  cooldown, `kickPowerX` 640 / `kickPowerY` 640 (+`kickLiftBonus` 180 when the
+  ball is below the foot) and max-speed clamp; desktop kick/config remains
+  unchanged. Reproduction: old ground-ball kick (853,-522) ~31?; new mobile
+  ground-ball kick (640,-783) ~51?, same-height kick ~46?, high ball ~45?.

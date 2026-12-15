@@ -28,7 +28,13 @@ const MOBILE_BG_H = 780;
 const MOBILE_GOAL_LEFT_X = 319;
 const MOBILE_GOAL_RIGHT_X = 1367;
 const MOBILE_GOAL_TOP_Y = 393;
-const MOBILE_GROUND_Y = 604;
+// Base ground target at G=640; lowering the mobile physics floor by N logical
+// pixels lowers this painted floor target with the same vertical scale so
+// players, ball and goal bottoms stay aligned.
+const MOBILE_GROUND_BASE_Y = 604;
+const MOBILE_GROUND_Y =
+  MOBILE_GROUND_BASE_Y +
+  (G - 640) * ((MOBILE_GROUND_BASE_Y - MOBILE_GOAL_TOP_Y) / C.field.goalMouthHeight);
 // background.png (2944x1440): painted front posts/crossbar/ground pixels.
 const DESKTOP_BG_W = 2944;
 const DESKTOP_BG_H = 1440;

@@ -340,25 +340,80 @@ function resolveBallHeadContact(ball, player, contacts) {
   return true;
 }
 
+function kickHitboxPoints(player, k) {
+  const swing = clamp(player.foot.swing || 0, 0, 1);
+  const start = Math.min(k.hitboxArcStart, swing);
+  const samples = Math.max(1, k.hitboxArcSamples);
+  const points = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const s = start + ((swing - start) * i) / samples;
+    const pose = footPose(player.x, player.y, player.facing, s);
+    points.push({
+      x: pose.x + player.facing * k.hitboxOffsetX,
+      y: pose.y + k.hitboxOffsetY,
+    });
+  }
+  points.push({
+    x: player.foot.x + player.facing * k.hitboxOffsetX,
+    y: player.foot.y + k.hitboxOffsetY,
+  });
+  return points;
+}
+
 function tryKick(ball, player, contacts) {
   if (!player.foot.active || player.kickConnected) return false;
   const k = C.player.kick;
   const reach = C.ball.radius + C.player.footRadius + k.reachBonus;
-  const dx = ball.x - player.foot.x;
-  const dy = ball.y - player.foot.y;
-  const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist > reach) return false;
+  const mobileKick = C.mobileProfile;
 
-  const ox = dist > 1e-6 ? dx / dist : player.facing;
-  const oy = dist > 1e-6 ? dy / dist : -0.4;
-  let vx = player.facing * 0.78 + ox * 0.5;
-  let vy = -k.upBias + oy * 0.3;
-  const len = Math.sqrt(vx * vx + vy * vy) || 1;
-  vx /= len;
-  vy /= len;
+  let dx = ball.x - player.foot.x;
+  let dy = ball.y - player.foot.y;
+  let dist = Math.sqrt(dx * dx + dy * dy);
+  if (mobileKick) {
+    // Sweep the boot arc and use a larger lower/front hitbox around the shoe.
+    let nearest = Infinity;
+    for (const point of kickHitboxPoints(player, k)) {
+      const px = ball.x - point.x;
+      const py = ball.y - point.y;
+      const d = Math.sqrt(px * px + py * py);
+      if (d < nearest) {
+        nearest = d;
+        dx = px;
+        dy = py;
+        dist = d;
+      }
+    }
+    if (nearest > reach) return false;
+  } else if (dist > reach) {
+    return false;
+  }
 
-  ball.vx = vx * k.power + player.vx * k.playerVelocityInfluence;
-  ball.vy = vy * k.power + player.vy * k.playerVelocityInfluence;
+  if (mobileKick) {
+    let vx = player.facing * k.kickPowerX + player.vx * k.playerVelocityInfluence;
+    let vy = -k.kickPowerY + player.vy * k.playerVelocityInfluence;
+    if (ball.y > player.foot.y) {
+      // A bit more lift when the ball is below the foot.
+      const below = clamp(
+        (ball.y - player.foot.y) / (C.ball.radius + C.player.footRadius),
+        0,
+        1,
+      );
+      vy -= k.kickLiftBonus * below;
+    }
+    ball.vx = vx;
+    ball.vy = vy;
+  } else {
+    const ox = dist > 1e-6 ? dx / dist : player.facing;
+    const oy = dist > 1e-6 ? dy / dist : -0.4;
+    let vx = player.facing * 0.78 + ox * 0.5;
+    let vy = -k.upBias + oy * 0.3;
+    const len = Math.sqrt(vx * vx + vy * vy) || 1;
+    vx /= len;
+    vy /= len;
+
+    ball.vx = vx * k.power + player.vx * k.playerVelocityInfluence;
+    ball.vy = vy * k.power + player.vy * k.playerVelocityInfluence;
+  }
   clampSpeed(ball, C.ball.maxSpeed);
   player.kickConnected = true;
   if (contacts) contacts.lastToucher = player.id;

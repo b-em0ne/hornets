@@ -2,6 +2,7 @@
 // Arena is designed in a fixed logical space (1280x720) and scaled to the window.
 
 export const TITLE = 'Hornets';
+const MOBILE_FLOOR_DROP = 16;
 
 // Mobile profile: larger player/shoe on touch devices, desktop keeps its own
 // exact tuning. main.js reloads when the saved layout changes, so modules are
@@ -21,6 +22,8 @@ const MOBILE_PROFILE = (() => {
 })();
 
 export const CONFIG = {
+  mobileProfile: MOBILE_PROFILE,
+
   loop: {
     ticksPerSecond: 60,
     maxFrameSeconds: 0.25,
@@ -33,7 +36,7 @@ export const CONFIG = {
   },
 
   field: {
-    groundY: 640,
+    groundY: MOBILE_PROFILE ? 640 + MOBILE_FLOOR_DROP : 640,
     ceilingY: 28,
     goalMouthHeight: 274,
     goalDepth: 96,
@@ -67,7 +70,7 @@ export const CONFIG = {
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 8,
-    shoeOffsetY: MOBILE_PROFILE ? 50 : 42,
+    shoeOffsetY: MOBILE_PROFILE ? 58 : 42,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
@@ -75,18 +78,25 @@ export const CONFIG = {
     // Swing amount above which the raised shoe is drawn in front of the face.
     shoeFrontSwing: 0.8,
     kick: {
-      durationTicks: 14,
-      cooldownTicks: 8,
+      durationTicks: MOBILE_PROFILE ? 12 : 14,
+      cooldownTicks: MOBILE_PROFILE ? 4 : 8,
       power: 1000,
       upBias: 0.9,
-      reachBonus: 5,
-      activeThreshold: 0.5,
+      kickPowerX: 640,
+      kickPowerY: 640,
+      kickLiftBonus: 180,
+      hitboxOffsetX: 14,
+      hitboxOffsetY: 12,
+      hitboxArcStart: 0.2,
+      hitboxArcSamples: 4,
+      reachBonus: MOBILE_PROFILE ? 8 : 5,
+      activeThreshold: MOBILE_PROFILE ? 0.78 : 0.5,
       playerVelocityInfluence: 0.25,
     },
   },
 
   ball: {
-    radius: MOBILE_PROFILE ? 21 : 20,
+    radius: MOBILE_PROFILE ? 22 : 20,
     gravity: 1700,
     airDragPerSecond: 0.22,
     maxSpeed: 1600,
@@ -95,12 +105,12 @@ export const CONFIG = {
     contactIterations: 4,
     squeezePopSpeed: 520,
     squeezeClearance: 2,
-    groundBounce: 0.82,
+    groundBounce: MOBILE_PROFILE ? 0.88 : 0.82,
     groundFrictionPerSecond: 1.0,
-    wallBounce: 0.86,
-    ceilingBounce: 0.6,
-    barBounce: 0.88,
-    playerBounce: 0.76,
+    wallBounce: MOBILE_PROFILE ? 0.9 : 0.86,
+    ceilingBounce: MOBILE_PROFILE ? 0.66 : 0.6,
+    barBounce: MOBILE_PROFILE ? 0.9 : 0.88,
+    playerBounce: MOBILE_PROFILE ? 0.82 : 0.76,
     restSpeed: 34,
     stuck: {
       speedThreshold: 36,
