@@ -13,7 +13,7 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 120;
+const HEAD_ART_SIZE = 108;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
 // The ground line is lowered into the foreground grass (620 vs painted base
@@ -31,7 +31,9 @@ const DESKTOP_BG_H = 1440;
 const DESKTOP_GOAL_LEFT_X = 233;
 const DESKTOP_GOAL_RIGHT_X = 2714;
 const DESKTOP_GOAL_TOP_Y = 849;
-const DESKTOP_GROUND_Y = 1343;
+// Ground line lowered into the foreground grass (like mobile) so the goal
+// mouth reads larger and matches the painted perspective.
+const DESKTOP_GROUND_Y = 1380;
 const ART_SOURCES = {
   background: './assets/background.png',
   backgroundMobile: './assets/background-mobile.png',
