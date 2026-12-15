@@ -158,7 +158,8 @@ export function createBot({
     const facingAttack = attackDir > 0 ? me.facing > 0 : me.facing < 0;
     if (plan.allowKick && me.kickCooldown <= 0 && distance < reach && inFront) {
       if (facingAttack) {
-        kickPulse = Math.max(kickPulse, 3);
+        // The bot only taps the kick button: just long enough for one swing.
+        kickPulse = Math.max(kickPulse, C.player.kick.swingTicks + 1);
       } else if (me.onGround) {
         // Turn towards the opponent goal first; facing follows movement input.
         left = attackDir < 0;

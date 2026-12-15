@@ -66,11 +66,11 @@ export const CONFIG = {
     // Physical foot used by the kick hitbox. Unchanged by the render-only shoe
     // below: rest is tucked under the head, the kick ends at the same arc tip.
     footRestX: 4,
-    footRestY: 28,
+    footRestY: 34,
     // Drawn shoe (render only). Idle sits lower than the physical foot so the
     // sole overlaps the grass; the kick arc is shared with the hitbox.
     shoeOffsetX: 8,
-    shoeOffsetY: MOBILE_PROFILE ? 58 : 42,
+    shoeOffsetY: MOBILE_PROFILE ? 64 : 48,
     shoeKickX: 46,
     shoeKickY: -17,
     // Drawn shoe size multiplier (visual only).
@@ -80,6 +80,8 @@ export const CONFIG = {
     kick: {
       durationTicks: MOBILE_PROFILE ? 12 : 14,
       cooldownTicks: MOBILE_PROFILE ? 4 : 8,
+      swingTicks: 4,
+      kickReturnTime: 0.12,
       power: 1000,
       upBias: 0.9,
       kickPowerX: 640,
@@ -90,7 +92,6 @@ export const CONFIG = {
       hitboxArcStart: 0.2,
       hitboxArcSamples: 4,
       reachBonus: MOBILE_PROFILE ? 8 : 5,
-      activeThreshold: MOBILE_PROFILE ? 0.78 : 0.5,
       playerVelocityInfluence: 0.25,
     },
   },
@@ -189,7 +190,7 @@ export const CONFIG = {
       hard: {
         reactionTicks: 14,
         predictionSeconds: 0.16,
-        mistakeChance: 0.03,
+        mistakeChance: 0.02,
         idleChance: 0.05,
         mistakeRange: 35,
         deadzone: 3,

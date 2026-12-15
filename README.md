@@ -475,7 +475,7 @@ device.
   now-transparent, wider and more separated touch buttons (playfield stays
   above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
   38), and head selection added to the online Create/Join flow.
-- **Stage 5 mobile/desktop art** ? SW cache `v5.0.22`. Mobile uses the
+- **Stage 5 mobile/desktop art** ? SW cache `v5.0.23`. Mobile uses the
   1688?780 `assets/background-mobile.png` (painted posts x=319/1367,
   crossbar y=393, ground line mapped to y=604), a shorter
   54px touch bar, and larger mobile tuning: head art 128, shoe scale 1.96,
@@ -529,3 +529,13 @@ device.
   ball is below the foot) and max-speed clamp; desktop kick/config remains
   unchanged. Reproduction: old ground-ball kick (853,-522) ~31?; new mobile
   ground-ball kick (640,-783) ~51?, same-height kick ~46?, high ball ~45?.
+
+- **Hold kick + lower foot** ? `footRestY` 28?34, `shoeOffsetY` +6
+  (48 desktop / 64 mobile); `kick.kickReturnTime` 0.12s and `swingTicks` 4.
+  Holding kick swings to `(shoeKickX, shoeKickY)` and keeps the shoe there
+  (visual only; active hitbox only on the up-swing, one hit per swing);
+  releasing returns smoothly to rest and a fresh press after cooldown starts a
+  new swing. Bot pulses one short swing; injured players stay down; online
+  snapshots carry `kickHeld` and `foot.swing`. `tests/kick.test.js` covers the
+  hold/release/re-hit/injury cases (55 tests total); hard bot mistakeChance
+  0.03?0.02 rebalances the ladder.

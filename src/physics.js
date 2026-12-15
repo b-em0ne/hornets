@@ -159,8 +159,11 @@ function updatePlayer(player, rawInput) {
     player.vy *= k.jumpReleaseCut;
   }
 
-  if (input.kick && !player.prevInput.kick && player.kickCooldown <= 0) {
-    player.kickTicks = k.kick.durationTicks;
+  const kickPressed = input.kick && !player.prevInput.kick;
+  if (!input.kick) player.kickHeld = false;
+  if (kickPressed && player.kickCooldown <= 0) {
+    player.kickHeld = true;
+    player.kickTicks = 0;
     player.kickCooldown = k.kick.durationTicks + k.kick.cooldownTicks;
     player.kickConnected = false;
   }
@@ -209,14 +212,21 @@ export function footPose(x, y, facing, swing) {
 }
 
 function updateFoot(player) {
-  const k = C.player;
-  const duration = k.kick.durationTicks;
-  const t = player.kickTicks > 0 ? 1 - player.kickTicks / duration : 0;
-  const swing = Math.sin(Math.PI * clamp(t, 0, 1));
+  const kick = C.player.kick;
+  const previous = clamp(player.foot?.swing || 0, 0, 1);
+  let swing = previous;
+  if (player.kickHeld) {
+    player.kickTicks = Math.min(kick.swingTicks + 1, player.kickTicks + 1);
+    swing = moveToward(previous, 1, 1 / kick.swingTicks);
+  } else {
+    player.kickTicks = 0;
+    swing = moveToward(previous, 0, DT / kick.kickReturnTime);
+  }
   player.foot = {
     ...footPose(player.x, player.y, player.facing, swing),
     swing,
-    active: player.kickTicks > 0 && swing > k.kick.activeThreshold,
+    active:
+      player.kickHeld && player.kickTicks > 0 && player.kickTicks <= kick.swingTicks,
   };
 }
 
@@ -573,7 +583,6 @@ export function stepPhysics(state, inputs) {
   const warnings = stepBall(ball, players, contacts);
 
   for (const player of players) {
-    if (player.kickTicks > 0) player.kickTicks -= 1;
     if (player.kickCooldown > 0) player.kickCooldown -= 1;
   }
 

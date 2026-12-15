@@ -132,8 +132,11 @@ test('kick launches the ball forward and upward', () => {
   state = moveBall(state, { x: 580, y: G - C.player.radius - 20, vx: 0, vy: 0 });
   const startX = state.ball.x;
 
-  state = stepPhysics(state, [{ ...IDLE, kick: true }, { ...IDLE }]);
-  let minVy = 0;
+  // Hold the kick long enough to swing through the active window, then release.
+  for (let i = 0; i < 4; i += 1) {
+    state = stepPhysics(state, [{ ...IDLE, kick: true }, { ...IDLE }]);
+  }
+  let minVy = state.ball.vy;
   for (let i = 0; i < 12; i += 1) {
     state = stepPhysics(state, IDLE_INPUTS);
     minVy = Math.min(minVy, state.ball.vy);
