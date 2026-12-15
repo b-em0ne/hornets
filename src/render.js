@@ -14,6 +14,7 @@ const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const HEAD_ART_SIZE = 96;
+const MOBILE_HEAD_ART_SIZE = 112;
 const SHOE_REST_TILT = 0.12;
 // background-mobile.png is 1688x780 (844x390 at 2x). Painted goal-front posts
 // and crossbar are at these source pixels; gameplay is mapped onto them.
@@ -359,7 +360,7 @@ export function createRenderer(canvas, heads = []) {
 
   function drawShoe(player, color, dark, image) {
     const pose = shoePose(player);
-    const scale = C.player.shoeArtScale;
+    const scale = C.player.shoeArtScale * (view.mobile ? 1 : 0.85);
     const w = (C.player.footHalfWidth + 3) * 2 * scale;
     const h = (C.player.footHalfHeight + 3) * 2 * scale;
     if (imageReady(image)) {
@@ -400,12 +401,13 @@ export function createRenderer(canvas, heads = []) {
   function drawHead(player, color, dark, head) {
     const image = head?.img;
     if (imageReady(image)) {
-      const size = HEAD_ART_SIZE * (head.scale || 1);
+      const artSize = view.mobile ? MOBILE_HEAD_ART_SIZE : HEAD_ART_SIZE;
+      const size = artSize * (head.scale || 1);
       const offset = head.offset || { x: 0, y: 0 };
       ctx.save();
       // Keep the drawn head's bottom on the hitbox bottom so the shoe still
       // peeks out below it. Offset is in facing-local logical pixels.
-      ctx.translate(player.x, player.y + C.player.radius - HEAD_ART_SIZE / 2);
+      ctx.translate(player.x, player.y + C.player.radius - artSize / 2);
       ctx.scale(player.facing, 1);
       ctx.translate(offset.x, offset.y);
       drawFit(image, -size / 2, -size / 2, size, size);
@@ -440,10 +442,12 @@ export function createRenderer(canvas, heads = []) {
     const r = C.player.radius;
     drawShadow(player.x, player.y, r, G - r - player.y);
 
-    // Head then shoe: the boot sits visibly under the chin/beard like the
-    // reference art, and swings up in front of the face on a kick.
+    // Rest/walk/jump: shoe sits under the head (head overlaps it from above).
+    // Kick: once the boot swings up, draw it in front of the face.
+    const inFront = (player.foot.swing || 0) > C.player.shoeFrontSwing;
+    if (!inFront) drawShoe(player, color, dark, shoeImage);
     drawHead(player, color, dark, head);
-    drawShoe(player, color, dark, shoeImage);
+    if (inFront) drawShoe(player, color, dark, shoeImage);
   }
 
   function drawHud(state) {
