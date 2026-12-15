@@ -651,17 +651,30 @@ body[data-device="mobile"] .desktop-only {
   margin-top: 16px;
 }
 
+#screen-map {
+  max-height: 100%;
+}
+
+#screen-map .card {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+
 .map-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
+  width: 100%;
   margin: 14px 0 4px;
 }
 
 .map-card {
   appearance: none;
-  width: 132px;
+  width: 100%;
+  min-width: 0;
   padding: 6px;
   border: 3px solid var(--outline);
   border-radius: 16px;
@@ -701,8 +714,9 @@ body[data-device="mobile"] .desktop-only {
 
 .map-thumb {
   display: block;
-  width: 116px;
-  height: 54px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1688 / 780;
   object-fit: cover;
   border-radius: 8px;
   pointer-events: none;
@@ -710,7 +724,8 @@ body[data-device="mobile"] .desktop-only {
 
 .map-name {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 1.1;
 }
 
 .map-actions {
@@ -915,6 +930,30 @@ body[data-device="mobile"] .desktop-only {
   }
 
   .heads-actions {
+    margin-top: 8px;
+  }
+
+  .map-grid {
+    gap: 6px;
+    margin: 8px 0 2px;
+  }
+
+  .map-card {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 12px;
+    box-shadow: 0 3px 0 var(--outline);
+  }
+
+  .map-thumb {
+    border-radius: 6px;
+  }
+
+  .map-name {
+    font-size: 10px;
+  }
+
+  .map-actions {
     margin-top: 8px;
   }
 }

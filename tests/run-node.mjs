@@ -6,6 +6,7 @@ import './bot.test.js';
 import './augments.test.js';
 import './kick.test.js';
 import './barriers.test.js';
+import './maps.test.js';
 import { runAll } from './harness.js';
 
 const results = await runAll();

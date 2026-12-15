@@ -499,10 +499,14 @@ device.
   300 world px, y=340) and drops into play when the countdown ends.
 
 - **Mobile map select** ? mobile Vs Bot and online host flows add a map
-  selection screen before starting (5 stadiums: `background-mobile.png` and
-  `background-mobile-2..5.png`, listed in `src/maps.js`); the chosen `map` id
+  selection screen before starting (10 stadiums: `background-mobile.png` and
+  `background-mobile-2..10.png`, listed in `src/maps.js`); the chosen `map` id
   is stored in game state and travels in online snapshots/rematches. Desktop
   skips the screen and keeps its single background.
+- **Extra stadiums** ? added five more mobile backgrounds (`background-mobile-6..10.png`:
+  street mural, warehouse, beach, underpass and rooftop courts) to the map
+  picker in a compact 5x2 grid that still fits landscape phones, and precached
+  them for offline play (`tests/maps.test.js` covers the catalog and PNG sizes).
 
 - **Augments / Injury** ? data-driven list in `src/augments.js` (id, name,
   duration, optional icon, effect). Flying pickup spawns in safe airspace every
