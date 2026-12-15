@@ -172,7 +172,7 @@ export function createBot({
     return above && near && inFront;
   }
 
-  function expertShouldKick(me) {
+  function expertShouldKick(me, facing) {
     if (!expertPlan?.allowKick) return false;
     const start = preset.reactionTicks + planAge;
     const startSwing = clamp(me.foot?.swing || 0, 0, 1);
@@ -183,7 +183,7 @@ export function createBot({
       const ball = pathAt(expertPlan.path, start + ahead);
       if (!ball) break;
       const swing = Math.min(1, startSwing + ahead / swingTicks);
-      const pose = footPose(me.x, me.y, me.facing, swing);
+      const pose = footPose(me.x, me.y, facing, swing);
       const distance = Math.hypot(ball.x - pose.x, ball.y - pose.y);
       const inFront =
         attackDir > 0
@@ -220,14 +220,22 @@ export function createBot({
     if (injured) {
       kickPulse = 0;
     } else if (me.kickCooldown <= 0 && kickPulse <= 0) {
-      if (!facingAttack) {
-        // Turn towards the opponent goal before committing to the swing.
+      if (facingAttack) {
+        if (expertShouldKick(me, me.facing)) {
+          // Hold through the active swing, then release; this is the same tap
+          // a human gets by pressing and letting go after the boot connects.
+          kickPulse = Math.max(kickPulse, C.player.kick.swingTicks + 1);
+          // Physics applies movement facing before starting a swing, so a
+          // backward step on the press tick would kick toward our own goal.
+          if (attackDir > 0) left = false;
+          else right = false;
+        }
+      } else if (expertShouldKick(me, attackDir)) {
+        // Only turn toward the opponent goal when the ball is actually about
+        // to enter the boot's swing. Turning unconditionally fought the retreat
+        // steering every tick and made the bot jitter left/right.
         left = attackDir < 0;
         right = attackDir > 0;
-      } else if (expertShouldKick(me)) {
-        // Hold through the active swing, then release; this is the same tap a
-        // human gets by pressing and letting go after the boot connects.
-        kickPulse = Math.max(kickPulse, C.player.kick.swingTicks + 1);
       }
     }
 

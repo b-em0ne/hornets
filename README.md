@@ -370,8 +370,8 @@ The Expert suite checks that the trajectory predictor matches live ball physics
 through barrier, wall and floor bounces, that an injured Expert never sends kick
 input, and plays **20 seeded full Expert-vs-Hard matches** (10 seeds × both
 sides), printing win rates and average score; Expert must win clearly more than
-half but still lose matches (currently **16–4, 80% wins, average score
-20.75–15.10**).
+half but still lose matches (currently **15–5, 75% wins, average score
+21.35–15.35**).
 
 Head-to-head measurements that set the presets (full 90 s matches, four seeds,
 both sides swapped, eight matches per pairing):
@@ -383,7 +383,7 @@ both sides swapped, eight matches per pairing):
 | Medium vs Easy | 8–0 | 104–18 |
 | Beginner policy vs Easy | 7–0 (1 draw) | 79–28 |
 | Beginner policy vs Hard | 0–8 | 18–114 |
-| Expert vs Hard (20 full matches) | 16–4 | 415–302 |
+| Expert vs Hard (20 full matches) | 15–5 | 427–307 |
 
 ## Debug helpers (dev only)
 
@@ -401,7 +401,7 @@ The hook does not exist without the query flag.
 
 ## Verified so far
 
-- `node tests/run-node.mjs`: 70/70 passing in Node; the same suites pass in Chrome at `/tests/`.
+- `node tests/run-node.mjs`: 71/71 passing in Node; the same suites pass in Chrome at `/tests/`.
 - Boot rendering, checked frame by frame with the debug tick hook and a paused
   frame: at rest the boot sits under the chin with its sole on the ground line
   (foot centre `y + 28`, half-height 10 → bottom exactly at 640); during a kick
@@ -616,6 +616,9 @@ device.
   point, attacks upfield, recovers after jumps, times kicks against the boot
   swing, chases only safe pickups, and never kicks while injured. All tuning
   lives in `CONFIG.bot.difficulties.expert`; Easy/Medium/Hard are unchanged.
-  Added `predictBallTrajectory` and three tests, including 20 seeded
-  Expert-vs-Hard full matches (16–4, 80% Expert wins, average 20.75–15.10);
-  70 tests pass.
+  Added `predictBallTrajectory` and four tests, including 20 seeded
+  Expert-vs-Hard full matches (15–5, 75% Expert wins, average 21.35–15.35);
+  71 tests pass. Fixed Expert steering: it now only turns toward the attack
+  direction when the ball is actually entering the boot swing (instead of
+  fighting retreat steering every other tick), and it never steps backwards
+  on the kick press tick, which had flipped the shot toward its own goal.

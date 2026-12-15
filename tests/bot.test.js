@@ -372,6 +372,57 @@ test('expert never sends kick input while injured', () => {
   assertEqual(state.players[1].kickTicks, 0, 'injured expert started a kick');
 });
 
+test('expert does not jitter while retreating or kick away from goal', () => {
+  // Facing away from the attack direction while steers right: the bot used to
+  // force a left turn every other tick, alternating left/right forever.
+  let state = createMatch({ phase: 'playing', seed: 5 });
+  state = {
+    ...state,
+    players: state.players.map((player, index) => ({
+      ...player,
+      x: index === 0 ? 200 : 800,
+      y: G - PR,
+      vx: 0,
+      vy: 0,
+      onGround: true,
+      facing: 1,
+    })),
+    ball: { ...state.ball, x: 1100, y: G - C.ball.radius, vx: 0, vy: 0 },
+  };
+  const bot = createBot({ difficulty: 'expert', playerIndex: 1, seed: 3 });
+  let leftTurns = 0;
+  let rightTurns = 0;
+  for (let tick = 0; tick < 25; tick += 1) {
+    const input = bot.input(state);
+    if (input.left) leftTurns += 1;
+    if (input.right) rightTurns += 1;
+    state = advance(state, [{ ...IDLE }, input]);
+  }
+  assertEqual(leftTurns, 0, 'expert oscillated backwards while retreating');
+  assert(rightTurns >= 15, `expert should keep moving toward the ball, got ${rightTurns} right turns`);
+
+  // Kick applies facing from movement before starting the swing, so the press
+  // tick must never step away from the goal and flip the shot backwards.
+  let match = createMatch({ phase: 'kickoff', seed: 3 * 17 + 3 });
+  const expert = createBot({ difficulty: 'expert', playerIndex: 1, seed: 8 });
+  const hard = createBot({ difficulty: 'hard', playerIndex: 0, seed: 7 });
+  let prevKick = false;
+  let kicks = 0;
+  for (let tick = 0; tick < 1200 && match.phase !== 'gameover'; tick += 1) {
+    const input = expert.input(match);
+    const pressing = input.kick && !prevKick;
+    prevKick = input.kick;
+    const cooldown = match.players[1].kickCooldown;
+    const next = advance(match, [hard.input(match), input]);
+    if (pressing && cooldown <= 0) {
+      kicks += 1;
+      assertEqual(next.players[1].facing, -1, `expert kicked away from goal at tick ${tick}`);
+    }
+    match = next;
+  }
+  assert(kicks > 0, 'expected at least one expert kick in the sample match');
+});
+
 test('mode and difficulty survive kickoff and goals', () => {
   const local = createMatch();
   assertEqual([local.mode, local.botDifficulty], ['local', null]);
