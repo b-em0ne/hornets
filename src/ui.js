@@ -13,12 +13,17 @@ export function createUI({
   onJoinSubmit,
   onJoinBack,
   onOnlineCancel,
+  onPickMap,
+  onMapBack,
+  onConfirmMap,
   heads = [],
+  maps = [],
 }) {
   const screens = {
     device: document.getElementById('screen-device'),
     menu: document.getElementById('screen-menu'),
     heads: document.getElementById('screen-heads'),
+    map: document.getElementById('screen-map'),
     join: document.getElementById('screen-join'),
     online: document.getElementById('screen-online'),
     pause: document.getElementById('screen-pause'),
@@ -60,8 +65,48 @@ export function createUI({
   const headsStartBtn = document.getElementById('btn-heads-start');
   const pickers = [document.getElementById('heads-p1'), document.getElementById('heads-p2')];
   const headCards = [[], []];
+  const mapEyebrow = document.getElementById('map-eyebrow');
+  const mapEyebrowEl = mapEyebrow;
+  const mapHint = document.getElementById('map-hint');
+  const mapGrid = document.getElementById('map-grid');
+  const mapBackBtn = document.getElementById('btn-map-back');
+  const mapStartBtn = document.getElementById('btn-map-start');
+  const mapCards = [];
   let difficulty = 'medium';
   let headState = { mode: 'bot', picks: [0, 0], ready: [false, false] };
+
+  maps.forEach((map, index) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'map-card';
+    card.dataset.map = map.id;
+    card.setAttribute('aria-pressed', 'false');
+    const img = document.createElement('img');
+    img.className = 'map-thumb';
+    img.src = map.src;
+    img.alt = '';
+    const name = document.createElement('span');
+    name.className = 'map-name';
+    name.textContent = map.name;
+    card.append(img, name);
+    card.addEventListener('click', () => onPickMap(index));
+    mapGrid.append(card);
+    mapCards.push(card);
+  });
+
+  function setMaps({ mode, pick }) {
+    const online = mode === 'online-create';
+    mapEyebrowEl.textContent = online ? 'Online 1v1' : 'Vs Bot';
+    mapHint.textContent = online
+      ? 'Choose the stadium the room will play on.'
+      : 'Choose the stadium for this match.';
+    mapStartBtn.textContent = online ? 'Create Room' : 'Kick off';
+    mapCards.forEach((card, index) => {
+      const active = index === pick;
+      card.classList.toggle('is-active', active);
+      card.setAttribute('aria-pressed', String(active));
+    });
+  }
 
   function buildPicker(playerIndex) {
     heads.forEach((head, index) => {
@@ -197,6 +242,8 @@ export function createUI({
   endMenuBtn.addEventListener('click', onMenu);
   headsBackBtn.addEventListener('click', onBack);
   headsStartBtn.addEventListener('click', onConfirmHeads);
+  mapBackBtn.addEventListener('click', onMapBack);
+  mapStartBtn.addEventListener('click', onConfirmMap);
 
   function setJoinError(message) {
     joinError.hidden = !message;
@@ -318,6 +365,7 @@ export function createUI({
     setScreen,
     setDevice,
     setHeads,
+    setMaps,
     setOnline,
     setOnlineHud,
     setJoinError,

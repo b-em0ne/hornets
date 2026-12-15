@@ -5,6 +5,7 @@ import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
 import { DEFAULT_HEAD_ID, loadHeads } from './heads.js';
 import { createKeyboardInput } from './input.js';
 import { createLoop } from './loop.js';
+import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { createOnline, isValidCode, normalizeCode } from './online.js';
 import { createRenderer } from './render.js';
 import { createTouchInput } from './touch.js';
@@ -53,6 +54,18 @@ function storedHeadIndex(playerIndex, fallbackId) {
   return fallback >= 0 ? fallback : 0;
 }
 
+function storedMapIndex() {
+  try {
+    const data = JSON.parse(localStorage.getItem(HEADS_STORAGE_KEY) || '{}');
+    const id = data && data.map;
+    const found = MOBILE_MAPS.findIndex((map) => map.id === id);
+    if (found >= 0) return found;
+  } catch {
+    // Private mode: default map.
+  }
+  return 0;
+}
+
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
@@ -71,6 +84,9 @@ let lastHeads = null;
 let pickMode = null;
 let pickDifficulty = CONFIG.bot.defaultDifficulty;
 let picks = [storedHeadIndex(0, DEFAULT_HEAD_ID), storedHeadIndex(1, 'emre')];
+let mapPick = storedMapIndex();
+let mapScreen = false;
+let lastMap = MOBILE_MAPS[mapPick]?.id || DEFAULT_MAP_ID;
 let ready = [false, false];
 let matchCount = 0;
 let pausedForPortrait = false;
@@ -136,7 +152,15 @@ const ui = createUI({
   onJoinSubmit: submitJoinCode,
   onJoinBack: closeOnlineUi,
   onOnlineCancel: closeOnlineUi,
+  onPickMap: (index) => {
+    if (!mapScreen) return;
+    mapPick = index;
+    refreshMap();
+  },
+  onMapBack: backFromMap,
+  onConfirmMap: confirmMap,
   heads,
+  maps: MOBILE_MAPS,
 });
 
 online = createOnline({
@@ -196,6 +220,7 @@ function resetOnlineState() {
 function closeOnlineUi() {
   resetOnlineState();
   releaseInputs();
+  mapScreen = false;
   if (curr.mode === 'online' || curr.phase !== 'menu') {
     curr = createMatch();
     prev = null;
@@ -208,6 +233,7 @@ function openJoinScreen() {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
   releaseInputs();
   pickMode = null;
+  mapScreen = false;
   resetOnlineState();
   onlineScreen = { kind: 'join' };
   sync();
@@ -246,6 +272,7 @@ function createOnlineRoom() {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
   releaseInputs();
   pickMode = null;
+  mapScreen = false;
   resetOnlineState();
   onlineRole = 'host';
   rematchVotes = { host: false, guest: false };
@@ -278,7 +305,7 @@ function handleOnlineReady(info) {
     const hostHead = validHeadId(myHeadId());
     const guestHead = validHeadId(info.head);
     onlineRole = 'host';
-    startOnlineMatch([hostHead, guestHead], true);
+    startOnlineMatch([hostHead, guestHead], true, lastMap);
   } else {
     onlineRole = 'guest';
     onlineScreen = {
@@ -405,19 +432,21 @@ function sendHostSnapshot() {
   online.sendSnapshot(hostSnapshotSeq, curr);
 }
 
-function startOnlineMatch(headIds, freshSession) {
+function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
   if (freshSession) {
     hostSnapshotSeq = 0;
     snapshotTicks = 0;
   }
   lastMode = 'online';
   lastHeads = headIds;
+  lastMap = mapId || lastMap || DEFAULT_MAP_ID;
   bot = null;
   prev = null;
   curr = createMatch({
     phase: 'kickoff',
     mode: 'online',
     heads: headIds,
+    map: lastMap,
   });
   pausedForPortrait = false;
   guestInMatch = false;
@@ -479,7 +508,7 @@ function maybeStartOnlineRematch() {
     curr.players?.[1]?.head || DEFAULT_HEAD_ID,
   ];
   rematchVotes = { host: false, guest: false };
-  startOnlineMatch(headIds, false);
+  startOnlineMatch(headIds, false, curr.map || lastMap);
 }
 
 function handleRemoteRematch() {
@@ -503,12 +532,67 @@ function requestRematch() {
     if (onlineRole === 'host') maybeStartOnlineRematch();
     return;
   }
-  startMatch(lastMode, lastDifficulty, lastHeads);
+  startMatch(lastMode, lastDifficulty, lastHeads, lastMap);
 }
 
 function refreshHeads() {
   if (!pickMode) return;
   ui.setHeads({ mode: pickMode, picks, ready });
+}
+
+function refreshMap() {
+  if (!pickMode || !mapScreen) return;
+  ui.setMaps({ mode: pickMode, pick: mapPick });
+}
+
+function changeMap(delta) {
+  if (!mapScreen || !MOBILE_MAPS.length) return;
+  mapPick = (mapPick + delta + MOBILE_MAPS.length) % MOBILE_MAPS.length;
+  refreshMap();
+}
+
+function openMapScreen() {
+  mapScreen = true;
+  ready = [false, false];
+  refreshMap();
+  sync();
+}
+
+function backFromMap() {
+  if (!mapScreen) return;
+  mapScreen = false;
+  refreshHeads();
+  sync();
+}
+
+function confirmMap() {
+  if (!pickMode || !mapScreen) return;
+  const mode = pickMode;
+  const p1 = heads[picks[0]]?.id || DEFAULT_HEAD_ID;
+  const p2 =
+    mode === 'bot' ? botHeadId(p1) : heads[picks[1]]?.id || DEFAULT_HEAD_ID;
+  const mapId = MOBILE_MAPS[mapPick]?.id || DEFAULT_MAP_ID;
+  lastMap = mapId;
+  try {
+    localStorage.setItem(
+      HEADS_STORAGE_KEY,
+      JSON.stringify({
+        p1,
+        p2: heads[picks[1]]?.id || DEFAULT_HEAD_ID,
+        map: mapId,
+      }),
+    );
+  } catch {
+    // Private mode: the choice simply is not remembered.
+  }
+  mapScreen = false;
+  pickMode = null;
+  ready = [false, false];
+  if (mode === 'online-create') {
+    createOnlineRoom();
+    return;
+  }
+  startMatch(mode, pickDifficulty, [p1, p2], mapId);
 }
 
 function openHeads(mode, difficulty = lastDifficulty) {
@@ -517,6 +601,7 @@ function openHeads(mode, difficulty = lastDifficulty) {
   pickMode =
     mode === 'local' || mode === 'online-create' || mode === 'online-join' ? mode : 'bot';
   pickDifficulty = difficulty;
+  mapScreen = false;
   ready = [false, false];
   input.clear();
   touch.clear();
@@ -527,6 +612,7 @@ function openHeads(mode, difficulty = lastDifficulty) {
 function closeHeads() {
   if (!pickMode) return;
   pickMode = null;
+  mapScreen = false;
   ready = [false, false];
   input.clear();
   touch.clear();
@@ -567,14 +653,21 @@ function confirmHeads() {
       JSON.stringify({
         p1: heads[picks[0]]?.id || DEFAULT_HEAD_ID,
         p2: heads[picks[1]]?.id || DEFAULT_HEAD_ID,
+        map: MOBILE_MAPS[mapPick]?.id || DEFAULT_MAP_ID,
       }),
     );
   } catch {
     // Private mode: the choice simply is not remembered.
   }
+  // Mobile bot/online-host choose the map before starting; desktop skips this.
+  if (device === 'mobile' && (mode === 'bot' || mode === 'online-create')) {
+    openMapScreen();
+    return;
+  }
   pickMode = null;
   ready = [false, false];
   if (mode === 'online-create') {
+    lastMap = DEFAULT_MAP_ID;
     createOnlineRoom();
     return;
   }
@@ -582,12 +675,12 @@ function confirmHeads() {
     openJoinScreen();
     return;
   }
-  startMatch(mode, pickDifficulty, [p1, p2]);
+  startMatch(mode, pickDifficulty, [p1, p2], DEFAULT_MAP_ID);
 }
 
 function screenFor() {
   if (deviceScreen) return 'device';
-  if (pickMode) return 'heads';
+  if (pickMode) return mapScreen ? 'map' : 'heads';
   if (onlineScreen) return onlineScreen.kind === 'join' ? 'join' : 'online';
   if (curr.phase === 'menu') return 'menu';
   if (curr.phase === 'paused') return 'pause';
@@ -606,19 +699,26 @@ function sync() {
   });
 }
 
-function startMatch(mode = lastMode, difficulty = lastDifficulty, headIds = lastHeads) {
+function startMatch(
+  mode = lastMode,
+  difficulty = lastDifficulty,
+  headIds = lastHeads,
+  mapId = lastMap,
+) {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
   // One phone has one set of buttons, so mobile is always vs the bot.
   if (device === 'mobile' && mode === 'local') mode = 'bot';
   lastMode = mode;
   lastDifficulty = difficulty;
   if (Array.isArray(headIds) && headIds.length === 2) lastHeads = headIds;
+  lastMap = device === 'mobile' ? mapId || lastMap || DEFAULT_MAP_ID : DEFAULT_MAP_ID;
   matchCount += 1;
   curr = createMatch({
     phase: 'kickoff',
     mode,
     botDifficulty: difficulty,
     heads: lastHeads || undefined,
+    map: lastMap,
   });
   bot =
     mode === 'bot'
@@ -640,6 +740,7 @@ function toMenu() {
   resetOnlineState();
   curr = createMatch();
   pickMode = null;
+  mapScreen = false;
   ready = [false, false];
   bot = null;
   prev = null;
@@ -736,6 +837,23 @@ window.addEventListener('keydown', (event) => {
     if (escape) {
       event.preventDefault();
       closeOnlineUi();
+    }
+    return;
+  }
+
+  if (mapScreen) {
+    if (escape) {
+      event.preventDefault();
+      backFromMap();
+    } else if (code === 'KeyA' || code === 'ArrowLeft') {
+      event.preventDefault();
+      changeMap(-1);
+    } else if (code === 'KeyD' || code === 'ArrowRight') {
+      event.preventDefault();
+      changeMap(1);
+    } else if (confirm) {
+      event.preventDefault();
+      confirmMap();
     }
     return;
   }

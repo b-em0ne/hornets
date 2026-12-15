@@ -1,6 +1,7 @@
 // Serialisable game state: plain objects and arrays only. No functions, no classes.
 import { CONFIG } from './config.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
+import { DEFAULT_MAP_ID } from './maps.js';
 
 export const PHASES = Object.freeze({
   MENU: 'menu',
@@ -54,7 +55,7 @@ export function createBall(overrides = {}) {
 }
 
 export function createMatchState(options = {}) {
-  const { heads, ...rest } = options;
+  const { heads, map, ...rest } = options;
   const headIds = Array.isArray(heads) ? heads : [];
   return {
     tick: 0,
@@ -67,6 +68,7 @@ export function createMatchState(options = {}) {
     lastScorer: null,
     winner: null,
     mode: 'local',
+    map: map || DEFAULT_MAP_ID,
     botDifficulty: null,
     players: [
       createPlayer(0, headIds[0] || DEFAULT_HEAD_ID),

@@ -29,6 +29,7 @@ export function createMatch(options = {}) {
       ? options.botDifficulty || CONFIG.bot.defaultDifficulty
       : null,
     heads: options.heads,
+    map: options.map,
   });
 }
 

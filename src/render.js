@@ -1,6 +1,7 @@
 // Canvas rendering only. Reads state, never mutates it, never runs rules.
 import { CONFIG } from './config.js';
 import { DEFAULT_HEAD_ID } from './heads.js';
+import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { clamp, lerp } from './math.js';
 
 const C = CONFIG;
@@ -38,7 +39,6 @@ const DESKTOP_GOAL_TOP_Y = 849;
 const DESKTOP_GROUND_Y = 1360;
 const ART_SOURCES = {
   background: './assets/background.png',
-  backgroundMobile: './assets/background-mobile.png',
   ground: './assets/ground.png',
   shoe: './assets/shoe.png',
   ball: './assets/ball.png',
@@ -98,6 +98,13 @@ export function createRenderer(canvas, heads = []) {
     });
   }
   const defaultHead = headArt.get(DEFAULT_HEAD_ID) || headArt.values().next().value || null;
+  const mobileBgArt = new Map();
+  for (const map of MOBILE_MAPS) {
+    const img = new Image();
+    img.src = map.src;
+    mobileBgArt.set(map.id, img);
+  }
+  const defaultMobileBg = mobileBgArt.get(DEFAULT_MAP_ID) || mobileBgArt.values().next().value || null;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
@@ -534,7 +541,9 @@ export function createRenderer(canvas, heads = []) {
     const prevBall = samePhase ? prev.ball : curr.ball;
     const ballX = lerp(prevBall.x, curr.ball.x, t);
     const ballY = lerp(prevBall.y, curr.ball.y, t);
-    const bgImage = view.mobile ? art.backgroundMobile : art.background;
+    const bgImage = view.mobile
+      ? mobileBgArt.get(curr?.map) || defaultMobileBg
+      : art.background;
     const bgW = view.mobile ? MOBILE_BG_W : DESKTOP_BG_W;
     const bgH = view.mobile ? MOBILE_BG_H : DESKTOP_BG_H;
     const useBg = imageReady(bgImage);

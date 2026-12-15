@@ -563,6 +563,63 @@ body[data-device="mobile"] .desktop-only {
   margin-top: 16px;
 }
 
+.map-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.map-card {
+  appearance: none;
+  width: 132px;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-card:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.map-card.is-active {
+  border-color: var(--p2);
+  background: rgba(61, 165, 255, 0.16);
+}
+
+.map-card:focus-visible {
+  outline: 3px solid var(--p2);
+  outline-offset: 3px;
+}
+
+.map-thumb {
+  display: block;
+  width: 116px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.map-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-actions {
+  margin-top: 14px;
+}
+
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
