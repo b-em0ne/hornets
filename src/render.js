@@ -13,7 +13,7 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 120;
+const HEAD_ART_SIZE = 110;
 const ART_SOURCES = {
   background: './assets/background.png',
   ground: './assets/ground.png',

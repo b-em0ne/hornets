@@ -28,7 +28,7 @@ export const CONFIG = {
   },
 
   player: {
-    radius: 38,
+    radius: 48,
     kickoffInset: 300,
     moveSpeed: 360,
     groundAccel: 3800,

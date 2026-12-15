@@ -473,5 +473,5 @@ device.
   checklist documented above.
 - **Stage 5 polish** — full-screen cover canvas with a grass apron under the
   now-transparent, wider and more separated touch buttons (playfield stays
-  above them), bigger head art (120 vs 96; hitbox unchanged), and head
-  selection added to the online Create/Join flow.
+  above them), head art 110 (was 96) with a larger head hitbox (radius 48, was
+  38), and head selection added to the online Create/Join flow.
