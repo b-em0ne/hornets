@@ -17,6 +17,69 @@ const FALLBACK_LAYOUTS = [
       { x: 760, y: 230, width: 220, height: 24 },
     ],
   },
+  {
+    id: 'barrier3',
+    name: 'Sky Bridge',
+    barriers: [{ x: 360, y: 96, width: 560, height: 22 }],
+  },
+  {
+    id: 'barrier4',
+    name: 'Side Wings',
+    barriers: [
+      { x: 180, y: 170, width: 180, height: 24 },
+      { x: 920, y: 170, width: 180, height: 24 },
+    ],
+  },
+  {
+    id: 'barrier5',
+    name: 'Staircase',
+    barriers: [
+      { x: 180, y: 250, width: 220, height: 24 },
+      { x: 470, y: 140, width: 140, height: 22 },
+      { x: 670, y: 140, width: 140, height: 22 },
+      { x: 880, y: 250, width: 220, height: 24 },
+    ],
+  },
+  {
+    id: 'barrier6',
+    name: 'Floating Pillars',
+    barriers: [
+      { x: 300, y: 150, width: 64, height: 130 },
+      { x: 916, y: 150, width: 64, height: 130 },
+    ],
+  },
+  {
+    id: 'barrier7',
+    name: 'Corner Pads',
+    barriers: [
+      { x: 180, y: 240, width: 90, height: 24 },
+      { x: 1010, y: 240, width: 90, height: 24 },
+    ],
+  },
+  {
+    id: 'barrier8',
+    name: 'Tiered Platforms',
+    barriers: [
+      { x: 180, y: 240, width: 140, height: 24 },
+      { x: 390, y: 170, width: 110, height: 22 },
+      { x: 550, y: 100, width: 180, height: 20 },
+      { x: 780, y: 170, width: 110, height: 22 },
+      { x: 960, y: 240, width: 140, height: 24 },
+    ],
+  },
+  {
+    id: 'barrier9',
+    name: 'Twin Towers',
+    barriers: [
+      { x: 430, y: 120, width: 120, height: 150 },
+      { x: 730, y: 120, width: 120, height: 150 },
+    ],
+  },
+  {
+    id: 'barrier10',
+    name: 'Low Bridge',
+    barriers: [{ x: 420, y: 284, width: 440, height: 26 }],
+  },
 ];
 
 export const DEFAULT_BARRIER_LAYOUT = 'none';
@@ -144,6 +207,10 @@ export async function loadBarrierLayouts(url = './assets/barriers/barriers.json'
 
 export function getBarrierLayout(id) {
   return layouts.get(id) || layouts.get(DEFAULT_BARRIER_LAYOUT) || ordered[0] || null;
+}
+
+export function getBarrierLayouts() {
+  return ordered.length ? ordered : FALLBACK_LAYOUTS;
 }
 
 export function getBarrierRects(id) {

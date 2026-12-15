@@ -1,6 +1,7 @@
 import { CONFIG } from '../src/config.js';
 import {
   circleHitsBarrier,
+  getBarrierLayouts,
   getBarrierRects,
   highestHeadTopY,
   maxBarrierBottomY,
@@ -30,10 +31,11 @@ test('barrier reach limit is computed from jump, gravity and head radius', () =>
 
 test('shipped barrier layouts obey reach, ceiling, gap and symmetry rules', () => {
   const warns = [];
-  for (const id of ['none', 'barrier1', 'barrier2']) {
-    const layout = { id, barriers: getBarrierRects(id) };
+  const layouts = getBarrierLayouts();
+  assert(layouts.length > 3, 'expected more barrier layout types');
+  for (const layout of layouts) {
     const issues = validateBarrierLayout(layout, CONFIG, (msg) => warns.push(msg));
-    assertEqual(issues, [], `${id} should be valid`);
+    assertEqual(issues, [], `${layout.id} should be valid`);
   }
   assertEqual(warns, []);
 });
@@ -49,15 +51,17 @@ test('validation logs a warning when a barrier dips into head reach', () => {
   assert(warnings.length === 1 && /breaks the barrier rule/.test(warnings[0]));
 });
 
-test('layout choice is seeded and reproducible, all three layouts exist', () => {
+test('layout choice is seeded and reproducible, every layout is reachable', () => {
   const seen = new Set();
-  for (let seed = 1; seed <= 20; seed += 1) {
+  for (let seed = 1; seed <= 200; seed += 1) {
     const a = pickBarrierLayout(seed);
     const b = pickBarrierLayout(seed);
     assertEqual(a, b, 'same seed picked different barrier layouts');
     seen.add(a);
   }
-  for (const id of ['none', 'barrier1', 'barrier2']) assert(seen.has(id), `${id} unreachable`);
+  const ids = getBarrierLayouts().map((layout) => layout.id);
+  for (const id of ids) assert(seen.has(id), `${id} unreachable`);
+  assertEqual(pickBarrierLayout(7, 'barrier1') === 'barrier1', false);
   const stateA = createMatch({ phase: 'playing', seed: 99 });
   const stateB = createMatch({ phase: 'playing', seed: 99 });
   assertEqual(stateA.barrierLayout, stateB.barrierLayout);
@@ -89,12 +93,12 @@ test('barrier layout changes after every goal and stays deterministic', () => {
   // Across a long match, repeated goals reach every layout.
   const seen = new Set([start.barrierLayout, first.barrierLayout]);
   let current = second;
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     seen.add(current.barrierLayout);
     current = scoreGoal({ ...current, phase: 'playing' });
   }
   seen.add(current.barrierLayout);
-  assertEqual(seen.size, 3, 'all barrier layouts should appear after goals');
+  assertEqual(seen.size, getBarrierLayouts().length, 'all barrier layouts should appear');
 });
 
 test('ball bounces off a barrier while players ignore barriers', () => {
@@ -136,7 +140,10 @@ test('ball bounces off a barrier while players ignore barriers', () => {
 });
 
 test('pickups never spawn inside barriers', () => {
-  for (const layoutId of ['barrier1', 'barrier2']) {
+  const layoutIds = getBarrierLayouts()
+    .filter((layout) => layout.barriers.length > 0)
+    .map((layout) => layout.id);
+  for (const layoutId of layoutIds) {
     const rects = getBarrierRects(layoutId);
     for (let seed = 1; seed <= 25; seed += 1) {
       let state = createMatch({ phase: 'playing', seed, barrierLayout: layoutId });

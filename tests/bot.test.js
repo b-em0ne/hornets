@@ -49,11 +49,11 @@ function playing({ p1x = 400, p2x = 880, ballX = 640, ballY = 200 } = {}) {
 }
 
 // Play part of a match between two bot policies. Both sides are played, so a
-// side bias in the arena cannot flatter either policy. Four seeds x two sides
-// keeps the result stable without making the suite slow.
+// side bias in the arena cannot flatter either policy. Eight seeds x two sides
+// keeps the result stable now that barrier layouts rotate after every goal.
 function headToHead(a, b, ticks) {
   const result = { aWins: 0, bWins: 0, draws: 0, aGoals: 0, bGoals: 0 };
-  for (const seed of [1, 2, 3, 4]) {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     for (const swapped of [false, true]) {
       let state = createMatch({ phase: 'kickoff' });
       const first = make(swapped ? b : a, 0, seed * 2 + 1);

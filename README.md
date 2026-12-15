@@ -554,8 +554,11 @@ device.
   left), kick power raised desktop 1000?1080 and mobile `kickPowerX/Y`
   640?700; hard bot retuned to keep the difficulty ladder (56 tests pass).
 
-- **Ball-only barriers** ? `assets/barriers/barriers.json` defines `none`,
-  `barrier1` (center platform) and `barrier2` (symmetric twin platforms).
+- **Ball-only barriers** ? `assets/barriers/barriers.json` defines layouts:
+  `none`, `barrier1` (Center Platform), `barrier2` (Twin Platforms), `barrier3`
+  (Sky Bridge), `barrier4` (Side Wings), `barrier5` (Staircase), `barrier6`
+  (Floating Pillars), `barrier7` (Corner Pads), `barrier8` (Tiered Platforms),
+  `barrier9` (Twin Towers) and `barrier10` (Low Bridge).
   Seeded layout id is stored in `state.barrierLayout` and sent in online
   snapshots. After every goal the next kickoff picks a different random layout
   (seeded from the match RNG, so both online clients see the same field).
