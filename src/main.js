@@ -103,6 +103,7 @@ function chooseDevice(value) {
   deviceScreen = false;
   document.body.dataset.device = device;
   ui.setDevice(device);
+  renderer.resize();
   sync();
   updateOrientation();
 }
@@ -122,8 +123,8 @@ const ui = createUI({
   },
   onBack: closeHeads,
   onConfirmHeads: confirmHeads,
-  onOnlineCreate: createOnlineRoom,
-  onOnlineJoin: openJoinScreen,
+  onOnlineCreate: () => openHeads('online-create'),
+  onOnlineJoin: () => openHeads('online-join'),
   onJoinSubmit: submitJoinCode,
   onJoinBack: closeOnlineUi,
   onOnlineCancel: closeOnlineUi,
@@ -505,7 +506,8 @@ function refreshHeads() {
 function openHeads(mode, difficulty = lastDifficulty) {
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
   if (device === 'mobile' && mode === 'local') mode = 'bot';
-  pickMode = mode === 'local' ? 'local' : 'bot';
+  pickMode =
+    mode === 'local' || mode === 'online-create' || mode === 'online-join' ? mode : 'bot';
   pickDifficulty = difficulty;
   ready = [false, false];
   input.clear();
@@ -564,6 +566,14 @@ function confirmHeads() {
   }
   pickMode = null;
   ready = [false, false];
+  if (mode === 'online-create') {
+    createOnlineRoom();
+    return;
+  }
+  if (mode === 'online-join') {
+    openJoinScreen();
+    return;
+  }
   startMatch(mode, pickDifficulty, [p1, p2]);
 }
 
@@ -728,7 +738,7 @@ window.addEventListener('keydown', (event) => {
       closeHeads();
       return;
     }
-    if (pickMode === 'bot') {
+    if (pickMode !== 'local') {
       if (code === 'KeyA' || code === 'ArrowLeft') {
         event.preventDefault();
         changeHead(0, -1);

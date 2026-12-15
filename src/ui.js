@@ -118,13 +118,22 @@ export function createUI({
       ready: [...next.ready],
     };
     const local = headState.mode === 'local';
-    headsEyebrow.textContent = local ? '2 Players' : 'Vs Bot';
+    const online = headState.mode === 'online-create' || headState.mode === 'online-join';
+    headsEyebrow.textContent = local ? '2 Players' : online ? 'Online 1v1' : 'Vs Bot';
     headsTitle.textContent = local ? 'Choose your heads' : 'Choose your head';
     headsHint.textContent = local
       ? 'Player 1: A/D move, Space pick. Player 2: arrows move, Enter pick.'
-      : 'Tap or click a head, then Kick off. A/D and Space also work.';
+      : online
+        ? 'Pick your head, then continue. A/D and Space also work.'
+        : 'Tap or click a head, then Kick off. A/D and Space also work.';
     headsP1Label.textContent = local ? 'Player 1 \u00b7 A/D \u00b7 Space' : 'Your head';
     headsP2Row.hidden = !local;
+    headsStartBtn.textContent =
+      headState.mode === 'online-create'
+        ? 'Create Room'
+        : headState.mode === 'online-join'
+          ? 'Continue'
+          : 'Kick off';
     for (let player = 0; player < 2; player += 1) {
       headCards[player].forEach((card, index) => {
         const active = index === headState.picks[player];

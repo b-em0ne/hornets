@@ -13,7 +13,7 @@ const DEPTH = C.field.goalDepth;
 const CEIL = C.field.ceilingY;
 const TPS = C.loop.ticksPerSecond;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const HEAD_ART_SIZE = 96;
+const HEAD_ART_SIZE = 120;
 const ART_SOURCES = {
   background: './assets/background.png',
   ground: './assets/ground.png',
@@ -98,11 +98,21 @@ export function createRenderer(canvas, heads = []) {
     return true;
   }
 
-  const view = { w: 0, h: 0, dpr: 1, scale: 1, ox: 0, oy: 0, worldTop: 0 };
+  const view = {
+    w: 0,
+    h: 0,
+    dpr: 1,
+    scale: 1,
+    ox: 0,
+    oy: 0,
+    worldTop: 0,
+    worldBottom: H,
+  };
 
   function resize() {
-    // The canvas fills its stage, which is smaller than the window on mobile
-    // (the touch bar sits below it), so measure the element, not the window.
+    // The canvas fills the screen; on mobile the transparent touch bar overlays
+    // the bottom, so reserve its height for the playfield and draw a grass
+    // apron underneath the buttons.
     const w = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || W));
     const h = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || H));
     const dpr = Math.min(window.devicePixelRatio || 1, C.render.dprCap);
@@ -112,21 +122,28 @@ export function createRenderer(canvas, heads = []) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     const viewW = W + DEPTH * 2;
+    const controls =
+      typeof document !== 'undefined' && document.body.dataset.device === 'mobile'
+        ? document.getElementById('touch-controls')
+        : null;
+    const reserved = controls ? Math.round(controls.getBoundingClientRect().height || 0) : 0;
+    const playableH = Math.max(1, h - reserved);
     view.w = w;
     view.h = h;
     view.dpr = dpr;
-    if (w / h > viewW / H) {
+    if (w / playableH > viewW / H) {
       // Wide phone screens: cover the full width and crop sky/ground margins
       // instead of leaving left/right letterbox bars.
       view.scale = w / viewW;
       view.ox = DEPTH * view.scale;
-      view.oy = h - (G + 45) * view.scale;
+      view.oy = playableH - (G + 45) * view.scale;
     } else {
-      view.scale = Math.min(w / viewW, h / H);
+      view.scale = Math.min(w / viewW, playableH / H);
       view.ox = (w - viewW * view.scale) / 2 + DEPTH * view.scale;
-      view.oy = (h - H * view.scale) / 2;
+      view.oy = (playableH - H * view.scale) / 2;
     }
     view.worldTop = -view.oy / view.scale;
+    view.worldBottom = (h - view.oy) / view.scale;
   }
 
   function drawSky() {
@@ -212,6 +229,26 @@ export function createRenderer(canvas, heads = []) {
     ctx.beginPath();
     ctx.arc(W / 2, G, C.field.centerCircleRadius, Math.PI, 0);
     ctx.stroke();
+  }
+
+  function drawApron() {
+    const bottom = view.worldBottom;
+    if (bottom <= H) return;
+    const h = bottom - H;
+    // Clean grass continuation below the pitch for the transparent touch bar.
+    ctx.fillStyle = '#5f8f36';
+    ctx.fillRect(-DEPTH, H, W + DEPTH * 2, h);
+    const stripe = 150;
+    ctx.fillStyle = 'rgba(210, 240, 150, 0.1)';
+    ctx.beginPath();
+    for (let x = -DEPTH; x < W + DEPTH; x += stripe * 2) {
+      ctx.moveTo(x, H);
+      ctx.lineTo(x + stripe, H);
+      ctx.lineTo(x + stripe + 42, H + h);
+      ctx.lineTo(x + 42, H + h);
+      ctx.closePath();
+    }
+    ctx.fill();
   }
 
   function drawShadow(x, y, radius, height) {
@@ -446,11 +483,12 @@ export function createRenderer(canvas, heads = []) {
     ctx.translate(view.ox, view.oy);
     ctx.scale(view.scale, view.scale);
     ctx.beginPath();
-    ctx.rect(-DEPTH, 0, W + DEPTH * 2, H);
+    ctx.rect(-DEPTH, 0, W + DEPTH * 2, Math.max(H, view.worldBottom));
     ctx.clip();
 
     drawSky();
     drawGround();
+    drawApron();
     // The background art already paints both goals; only draw the vector
     // pocket/net when it is missing (fallback mode).
     if (!imageReady(art.background)) drawPockets();
@@ -478,7 +516,12 @@ export function createRenderer(canvas, heads = []) {
   resize();
   window.addEventListener('resize', resize);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvas);
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    const controls = document.getElementById('touch-controls');
+    if (controls) observer.observe(controls);
+  }
 
   return { draw, resize };
 }

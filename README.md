@@ -90,9 +90,10 @@ All app paths are relative (`./assets/...`, `./src/main.js`, `./manifest.webmani
    two thumbs, kick, score, confirm buttons never cover the field/ball.
 4. Change **Layout** to Desktop and back on one phone; reload and confirm the
    choice is remembered and head choice is remembered.
-5. Phone A: **Create Room**, note the 5-character code (no O/0/I/1). Phone B:
-   **Join Room**, enter it. Confirm both enter the match, ping shows in the
-   top-right HUD, guest inputs move Player 2 on both screens.
+5. Phone A: **Create Room**, pick a head, note the 5-character code (no
+   O/0/I/1). Phone B: **Join Room**, pick a head, enter the code. Confirm both
+   enter the match with their chosen heads, ping shows in the top-right HUD,
+   guest inputs move Player 2 on both screens.
 6. Host (Phone A) backgrounds the app / switches away: both pause, guest sees
    **Paused by host** with no Resume button. Return to host and press Resume:
    both continue.
@@ -153,7 +154,8 @@ only for introduction, gameplay is browser-to-browser WebRTC.
   button and the match resumes when the host presses Resume. A guest losing
   focus stops sending inputs (sends idle) without pausing the host; a guest
   rotating to portrait only blocks the guest locally.
-- Online uses the remembered head choice for each player; host is Player 1,
+- Online now lets each player pick a head before creating/continuing to the
+  room/code screen (same picker as local modes, remembered); host is Player 1,
   guest is Player 2.
 
 **Limits:** only public STUN/signaling is configured, with no TURN relay. Most
@@ -469,3 +471,7 @@ device.
   clients.claim and one-shot reload on controller change so updates do not
   leave players on stale cached files; deployment clicks and two-phone test
   checklist documented above.
+- **Stage 5 polish** — full-screen cover canvas with a grass apron under the
+  now-transparent, wider and more separated touch buttons (playfield stays
+  above them), bigger head art (120 vs 96; hitbox unchanged), and head
+  selection added to the online Create/Join flow.

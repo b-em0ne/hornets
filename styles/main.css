@@ -41,7 +41,6 @@ body {
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 #stage {
@@ -61,13 +60,19 @@ body {
 }
 
 #touch-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
   display: none;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  border-top: 1px solid rgba(234, 242, 251, 0.06);
+  gap: 16px;
+  padding: 8px calc(16px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+    calc(16px + env(safe-area-inset-left));
+  background: transparent;
+  pointer-events: none;
 }
 
 body[data-device="mobile"] #touch-controls {
@@ -83,24 +88,26 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
 .pad {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 18px;
+  pointer-events: none;
 }
 
 .touch-btn {
   appearance: none;
-  width: 84px;
-  height: 64px;
+  width: clamp(100px, 13.5vw, 116px);
+  height: 68px;
   border-radius: 999px;
   border: 1px solid rgba(234, 242, 251, 0.3);
   background: rgba(234, 242, 251, 0.1);
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
   display: grid;
   place-items: center;
   cursor: pointer;
   touch-action: none;
+  pointer-events: auto;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -108,7 +115,7 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
 }
 
 .pad-move .touch-btn {
-  font-size: 22px;
+  font-size: 24px;
 }
 
 .touch-jump {
