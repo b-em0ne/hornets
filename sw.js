@@ -3,7 +3,7 @@
 // versioned precache for offline play. Bump CACHE_VERSION when the app shell
 // list changes so old caches are deleted on activate.
 const CACHE_PREFIX = 'hornets-shell-';
-const CACHE_VERSION = 'v5.0.43';
+const CACHE_VERSION = 'v5.0.44';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const APP_SHELL = [
   './',
@@ -59,6 +59,7 @@ const APP_SHELL = [
   './assets/heads/sancak.png',
   './assets/heads/hamit.png',
   './assets/heads/burak.png',
+  './assets/heads/gulek.png',
   './assets/barriers/barriers.json',
   './assets/league/teams.json',
   './assets/maps/maps.json',
