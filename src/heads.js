@@ -10,6 +10,10 @@ const FALLBACK_HEADS = [
   { id: 'korkut', name: 'Korkut', image: 'korkut.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'omer', name: 'Ömer', image: 'omer.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'semih', name: 'Semih', image: 'semih.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'abbas', name: 'Abbas', image: 'abbas.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'behlul', name: 'Behlül', image: 'behlul.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'huseyin', name: 'Hüseyin', image: 'huseyin.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'sancak', name: 'Sancak', image: 'sancak.png', scale: 1, offset: { x: 0, y: 0 } },
 ];
 
 function normalizeHead(raw, baseUrl) {
