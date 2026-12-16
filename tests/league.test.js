@@ -566,6 +566,16 @@ test('saved league loads, resumes identically and falls back when storage is blo
   assertEqual(parseLeagueSave(oldVersion), null);
   assertEqual(parseLeagueSave('{broken'), null);
   assertEqual(parseLeagueSave(serializeLeague(league)), league);
+  const legacyNamed = cloneLeague(league);
+  legacyNamed.teams = legacyNamed.teams.map((team) =>
+    team.isPlayer ? team : { ...team, name: 'Falcons' },
+  );
+  const migrated = parseLeagueSave(serializeLeague(legacyNamed));
+  assertEqual(
+    migrated.teams.filter((team) => !team.isPlayer)[0].name,
+    'Şahinler',
+    'old English bot names should be translated on load',
+  );
   const oldData = new Map([['hornets.league', oldVersion]]);
   const oldStore = createLeagueStore({
     storage: {

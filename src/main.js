@@ -295,7 +295,7 @@ function submitJoinCode(raw) {
   const code = normalizeCode(raw);
   if (!isValidCode(code)) {
     ui.setJoinError(
-      `Codes are ${CONFIG.online.roomCodeLength} characters and never use O, 0, I or 1.`,
+      `Kodlar ${CONFIG.online.roomCodeLength} karakterlidir ve O, 0, I veya 1 içermez.`,
     );
     return;
   }
@@ -309,10 +309,10 @@ function submitJoinCode(raw) {
   rematchVotes = { host: false, guest: false };
   onlineScreen = {
     kind: 'online',
-    title: 'Joining Room',
+    title: 'Odaya Katılınıyor',
     code,
-    status: 'Connecting to the host...',
-    cancelLabel: 'Cancel',
+    status: 'Sunucuya bağlanılıyor...',
+    cancelLabel: 'İptal',
   };
   ui.setOnline(onlineScreen);
   updateOnlineHud();
@@ -330,10 +330,10 @@ function createOnlineRoom() {
   rematchVotes = { host: false, guest: false };
   onlineScreen = {
     kind: 'online',
-    title: 'Create Room',
+    title: 'Oda Kur',
     code: null,
-    status: 'Reserving a room code...',
-    cancelLabel: 'Cancel',
+    status: 'Oda kodu ayrılıyor...',
+    cancelLabel: 'İptal',
   };
   ui.setOnline(onlineScreen);
   updateOnlineHud();
@@ -345,10 +345,10 @@ function handleRoomCode(code) {
   onlineCode = code;
   onlineRole = 'host';
   showOnline({
-    title: 'Room Ready',
+    title: 'Oda Hazır',
     code,
-    status: 'Share this code with your opponent. Waiting for them to join...',
-    cancelLabel: 'Cancel',
+    status: 'Bu kodu rakibinle paylaş. Katılması bekleniyor...',
+    cancelLabel: 'İptal',
   });
 }
 
@@ -362,10 +362,10 @@ function handleOnlineReady(info) {
     onlineRole = 'guest';
     onlineScreen = {
       kind: 'online',
-      title: 'Connected',
+      title: 'Bağlandı',
       code: onlineCode,
-      status: 'Connected! Waiting for the host to start the match...',
-      cancelLabel: 'Leave',
+      status: 'Bağlandı! Sunucunun maçı başlatması bekleniyor...',
+      cancelLabel: 'Ayrıl',
     };
     ui.setOnline(onlineScreen);
     updateOnlineHud();
@@ -388,11 +388,11 @@ function handleOnlineError(message) {
   }
   onlineScreen = {
     kind: 'online',
-    title: 'Online problem',
+    title: 'Online sorun',
     code: keepCode,
     status: '',
     error: message,
-    cancelLabel: 'Back to menu',
+    cancelLabel: 'Ana menüye dön',
   };
   ui.setOnline(onlineScreen);
   updateOnlineHud();
@@ -420,11 +420,11 @@ function handleOnlineDisconnected(message) {
   releaseInputs();
   onlineScreen = {
     kind: 'online',
-    title: 'Disconnected',
+    title: 'Bağlantı kesildi',
     code: null,
     status: '',
     error: message,
-    cancelLabel: 'Back to menu',
+    cancelLabel: 'Ana menüye dön',
   };
   ui.setOnline(onlineScreen);
   updateOnlineHud();
@@ -554,10 +554,10 @@ function updateRematchUi() {
   const localVoted = onlineRole === 'host' ? rematchVotes.host : rematchVotes.guest;
   const remoteVoted = onlineRole === 'host' ? rematchVotes.guest : rematchVotes.host;
   let note = '';
-  if (rematchVotes.host && rematchVotes.guest) note = 'Both ready — starting rematch...';
-  else if (localVoted) note = 'Waiting for opponent...';
+  if (rematchVotes.host && rematchVotes.guest) note = 'İkiniz de hazırsınız — rövanş başlıyor...';
+  else if (localVoted) note = 'Rakip bekleniyor...';
   else if (remoteVoted) {
-    note = onlineRole === 'host' ? 'Opponent wants a rematch.' : 'Host wants a rematch.';
+    note = onlineRole === 'host' ? 'Rakip rövanş istiyor.' : 'Sunucu rövanş istiyor.';
   }
   ui.setRematchState({ disabled: localVoted, note });
 }
@@ -764,35 +764,24 @@ function hashString(value) {
   return hash >>> 0;
 }
 
-function ordinal(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) return '';
-  const mod10 = number % 10;
-  const mod100 = number % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'st';
-  if (mod10 === 2 && mod100 !== 12) return 'nd';
-  if (mod10 === 3 && mod100 !== 13) return 'rd';
-  return 'th';
-}
-
 function leagueProgressText(current) {
   if (!current) return '';
   const player = getPlayerTeam(current);
   if (!player) return '';
   const rowIndex = (current.table || []).findIndex((row) => row.teamId === PLAYER_TEAM_ID);
   const row = rowIndex >= 0 ? current.table[rowIndex] : null;
-  const position = rowIndex >= 0 ? `${rowIndex + 1}${ordinal(rowIndex + 1)}` : '\u2014';
-  const points = row ? `${row.points} pts` : '';
+  const position = rowIndex >= 0 ? `${rowIndex + 1}.` : '\u2014';
+  const points = row ? `${row.points} puan` : '';
   if (current.stage === LEAGUE_STAGES.PODIUM) {
-    const places = { first: '1st', second: '2nd', third: '3rd', fourth: '4th' };
+    const places = { first: '1.', second: '2.', third: '3.', fourth: '4.' };
     const place = Object.entries(current.podium || {}).find(
       ([, id]) => id === PLAYER_TEAM_ID,
     )?.[0];
-    return place ? `Season complete \u00b7 ${places[place]} place` : 'Season complete';
+    return place ? `Sezon tamamlandı \u00b7 ${places[place]} sıra` : 'Sezon tamamlandı';
   }
-  if (current.stage === LEAGUE_STAGES.SEMI) return `Semi-finals \u00b7 ${points} \u00b7 ${position}`;
-  if (current.stage === LEAGUE_STAGES.FINALS) return `Finals \u00b7 ${points} \u00b7 ${position}`;
-  return `Round ${current.round} of ${CONFIG.league.rounds} \u00b7 ${points} \u00b7 ${position}`;
+  if (current.stage === LEAGUE_STAGES.SEMI) return `Yarı final \u00b7 ${points} \u00b7 ${position}`;
+  if (current.stage === LEAGUE_STAGES.FINALS) return `Finaller \u00b7 ${points} \u00b7 ${position}`;
+  return `Hafta ${current.round}/${CONFIG.league.rounds} \u00b7 ${points} \u00b7 ${position}`;
 }
 
 function refreshLeagueMenu() {
@@ -887,8 +876,8 @@ function prepareLeagueFixture() {
   const { next, match, map } = ensured;
   const knockout = next.kind !== 'league';
   const note = knockout
-    ? 'Knockout: a draw goes to golden goal, then penalties.'
-    : `Win ${CONFIG.league.points.win} \u00b7 Draw ${CONFIG.league.points.draw} \u00b7 Loss ${CONFIG.league.points.loss}`;
+    ? 'Eleme: beraberlik altın gole, ardından penaltılara gider.'
+    : `Galibiyet ${CONFIG.league.points.win} \u00b7 Beraberlik ${CONFIG.league.points.draw} \u00b7 Mağlubiyet ${CONFIG.league.points.loss}`;
   showLeagueScreen({
     kind: 'fixture',
     stage: next.kind,
@@ -924,9 +913,9 @@ function showLeagueBracket() {
   const titleRace = !isPlayerOutOfTitleRace(league);
   const note = next
     ? titleRace
-      ? 'Win and advance. A draw goes to golden goal, then penalties.'
-      : 'You play for third place. Simulate the rest to skip to the podium.'
-    : 'You are out of the title race. Simulate the rest to see the podium.';
+      ? 'Kazan ve ilerle. Beraberlik altın gole, ardından penaltılara gider.'
+      : 'Üçüncülük için oynuyorsun. Podyuma geçmek için kalanı simüle et.'
+    : 'Şampiyonluk yarışının dışındasın. Podyumu görmek için kalanı simüle et.';
   showLeagueScreen({
     kind: 'bracket',
     league,
@@ -1009,7 +998,7 @@ function startLeagueMatch() {
     leagueMaps.find((item) => item.id === match.mapId) ||
     leagueMaps[0] || {
       id: DEFAULT_MAP_ID,
-      name: 'Classic Arena',
+      name: 'Klasik Arena',
       background: null,
       barrierLayout: 'none',
     };
@@ -1193,12 +1182,12 @@ function screenFor() {
 function leagueMatchInfo() {
   if (!leagueMatch) return { note: '', opponent: '', knockout: false };
   const labels = {
-    league: 'League',
-    semi: 'Semi-final',
+    league: 'Lig',
+    semi: 'Yarı final',
     final: 'Final',
-    third: 'Third place',
+    third: 'Üçüncülük maçı',
   };
-  let opponent = 'Opponent';
+  let opponent = 'Rakip';
   if (league) {
     const match = getLeagueMatch(league, leagueMatch.matchId);
     if (match) {
@@ -1209,8 +1198,8 @@ function leagueMatchInfo() {
   }
   const note =
     leagueMatch.kind === 'league'
-      ? `League \u00b7 Round ${leagueMatch.round}`
-      : labels[leagueMatch.kind] || 'Knockout';
+      ? `Lig \u00b7 ${leagueMatch.round}. Hafta`
+      : labels[leagueMatch.kind] || 'Eleme';
   return { note, opponent, knockout: leagueMatch.kind !== 'league' };
 }
 

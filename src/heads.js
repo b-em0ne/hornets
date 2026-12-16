@@ -5,10 +5,10 @@ const FALLBACK_HEADS = [
   { id: 'metin', name: 'Metin', image: 'metin.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'emre', name: 'Emre', image: 'emre.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'ramazan', name: 'Ramazan', image: 'ramazan.png', scale: 1, offset: { x: 0, y: 0 } },
-  { id: 'mucahit', name: 'Mucahit', image: 'mucahit.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'mucahit', name: 'Mücahit', image: 'mucahit.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'caner', name: 'Caner', image: 'caner.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'korkut', name: 'Korkut', image: 'korkut.png', scale: 1, offset: { x: 0, y: 0 } },
-  { id: 'omer', name: 'Omer', image: 'omer.png', scale: 1, offset: { x: 0, y: 0 } },
+  { id: 'omer', name: 'Ömer', image: 'omer.png', scale: 1, offset: { x: 0, y: 0 } },
   { id: 'semih', name: 'Semih', image: 'semih.png', scale: 1, offset: { x: 0, y: 0 } },
 ];
 

@@ -22,7 +22,7 @@
   },
   {
     "id": "mucahit",
-    "name": "Mucahit",
+    "name": "Mücahit",
     "image": "mucahit.png",
     "scale": 1,
     "offset": { "x": 0, "y": 0 }
@@ -43,7 +43,7 @@
   },
   {
     "id": "omer",
-    "name": "Omer",
+    "name": "Ömer",
     "image": "omer.png",
     "scale": 1,
     "offset": { "x": 0, "y": 0 }

@@ -1,19 +1,19 @@
 [
   {
     "id": "none",
-    "name": "No Barriers",
+    "name": "Engel Yok",
     "barriers": []
   },
   {
     "id": "barrier1",
-    "name": "Center Platform",
+    "name": "Orta Platform",
     "barriers": [
       { "x": 490, "y": 185, "width": 300, "height": 26 }
     ]
   },
   {
     "id": "barrier2",
-    "name": "Twin Platforms",
+    "name": "İkiz Platformlar",
     "barriers": [
       { "x": 300, "y": 230, "width": 220, "height": 24 },
       { "x": 760, "y": 230, "width": 220, "height": 24 }
@@ -21,14 +21,14 @@
   },
   {
     "id": "barrier3",
-    "name": "Sky Bridge",
+    "name": "Gök Köprüsü",
     "barriers": [
       { "x": 360, "y": 96, "width": 560, "height": 22 }
     ]
   },
   {
     "id": "barrier4",
-    "name": "Side Wings",
+    "name": "Yan Kanatlar",
     "barriers": [
       { "x": 180, "y": 170, "width": 180, "height": 24 },
       { "x": 920, "y": 170, "width": 180, "height": 24 }
@@ -36,7 +36,7 @@
   },
   {
     "id": "barrier5",
-    "name": "Staircase",
+    "name": "Merdiven",
     "barriers": [
       { "x": 180, "y": 250, "width": 220, "height": 24 },
       { "x": 470, "y": 140, "width": 140, "height": 22 },
@@ -46,7 +46,7 @@
   },
   {
     "id": "barrier6",
-    "name": "Floating Pillars",
+    "name": "Yüzen Sütunlar",
     "barriers": [
       { "x": 300, "y": 150, "width": 64, "height": 130 },
       { "x": 916, "y": 150, "width": 64, "height": 130 }
@@ -54,7 +54,7 @@
   },
   {
     "id": "barrier7",
-    "name": "Corner Pads",
+    "name": "Köşe Tamponları",
     "barriers": [
       { "x": 180, "y": 240, "width": 90, "height": 24 },
       { "x": 1010, "y": 240, "width": 90, "height": 24 }
@@ -62,7 +62,7 @@
   },
   {
     "id": "barrier8",
-    "name": "Tiered Platforms",
+    "name": "Kademeli Platformlar",
     "barriers": [
       { "x": 180, "y": 240, "width": 140, "height": 24 },
       { "x": 390, "y": 170, "width": 110, "height": 22 },
@@ -73,7 +73,7 @@
   },
   {
     "id": "barrier9",
-    "name": "Twin Towers",
+    "name": "İkiz Kuleler",
     "barriers": [
       { "x": 430, "y": 120, "width": 120, "height": 150 },
       { "x": 730, "y": 120, "width": 120, "height": 150 }
@@ -81,7 +81,7 @@
   },
   {
     "id": "barrier10",
-    "name": "Low Bridge",
+    "name": "Alçak Köprü",
     "barriers": [
       { "x": 420, "y": 284, "width": 440, "height": 26 }
     ]

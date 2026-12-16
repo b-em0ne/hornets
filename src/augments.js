@@ -22,7 +22,7 @@ function applyInjury(state, targetIndex, durationTicks) {
 export const AUGMENTS = [
   {
     id: 'injury',
-    name: 'Injury',
+    name: 'Sakatlık',
     duration: 10, // seconds
     icon: null, // optional image path; renderer falls back to a generic pickup
     blocks: ['kick'],

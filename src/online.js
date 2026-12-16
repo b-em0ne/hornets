@@ -141,7 +141,7 @@ export function createOnline(handlers = {}) {
         if (role !== 'host' || ready) return;
         if (data.v !== VERSION) {
           const source = conn;
-          const message = `Version mismatch: opponent is v${data.v ?? '?'}, you are v${VERSION}. Both devices need the same game version.`;
+          const message = `Sürüm uyuşmazlığı: rakip v${data.v ?? '?'}, sen v${VERSION}. İki cihaz da aynı oyun sürümünü kullanmalı.`;
           send({ t: 'error', reason: 'version', v: VERSION }, source);
           setTimeout(() => {
             if (source === conn) fail(message);
@@ -158,7 +158,7 @@ export function createOnline(handlers = {}) {
         if (data.v !== VERSION) {
           send({ t: 'error', reason: 'version', v: VERSION }, conn);
           fail(
-            `Version mismatch: host is v${data.v ?? '?'}, you are v${VERSION}. Both devices need the same game version.`,
+            `Sürüm uyuşmazlığı: sunucu v${data.v ?? '?'}, sen v${VERSION}. İki cihaz da aynı oyun sürümünü kullanmalı.`,
           );
           return;
         }
@@ -167,12 +167,12 @@ export function createOnline(handlers = {}) {
       }
       case 'error': {
         if (!ready && data.reason === 'full') {
-          fail('This room is full. Ask the host for a new room.');
+          fail('Bu oda dolu. Sunucudan yeni bir oda istemelisin.');
           return;
         }
         if (!ready && data.reason === 'version') {
           fail(
-            `Version mismatch: host is v${data.v ?? '?'}, you are v${VERSION}. Both devices need the same game version.`,
+            `Sürüm uyuşmazlığı: sunucu v${data.v ?? '?'}, sen v${VERSION}. İki cihaz da aynı oyun sürümünü kullanmalı.`,
           );
           return;
         }
@@ -204,11 +204,11 @@ export function createOnline(handlers = {}) {
     }
   }
 
-  function handleClose(source, reason = 'Connection lost.') {
+  function handleClose(source, reason = 'Bağlantı kesildi.') {
     if (source !== conn) return;
     const wasRole = role;
-    if (wasRole === 'host') lost('Opponent disconnected.');
-    else if (wasRole === 'guest') lost('Connection lost. The host may have left, or the network dropped.');
+    if (wasRole === 'host') lost('Rakip bağlantıyı kesti.');
+    else if (wasRole === 'guest') lost('Bağlantı kesildi. Sunucu ayrılmış veya ağ kopmuş olabilir.');
     else lost(reason);
   }
 
@@ -267,7 +267,7 @@ export function createOnline(handlers = {}) {
     lastSnapshotSeq = -1;
     pingMs = null;
     if (typeof Peer !== 'function') {
-      fail('PeerJS failed to load. Check your internet connection and refresh the page.');
+      fail('PeerJS yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
       return;
     }
     let attempts = 0;
@@ -322,7 +322,7 @@ export function createOnline(handlers = {}) {
           if (peer === thisPeer) peer = null;
           attempts += 1;
           if (attempts < NET.createAttempts) tryCreate();
-          else fail('Could not reserve a free room code. Please try again.');
+          else fail('Boş bir oda kodu ayrılamadı. Lütfen tekrar dene.');
           return;
         }
         if (conn) {
@@ -330,7 +330,7 @@ export function createOnline(handlers = {}) {
           return;
         }
         if (!opened) {
-          fail(`Could not reach the matchmaking service (${error?.type || 'network'}). Check your internet connection and try again.`);
+          fail(`Eşleştirme servisine ulaşılamadı (${error?.type || 'ağ'}). İnternet bağlantını kontrol edip tekrar dene.`);
         }
       });
     };
@@ -341,7 +341,7 @@ export function createOnline(handlers = {}) {
   function joinRoom(rawCode, head) {
     const normalized = normalizeCode(rawCode);
     if (!isValidCode(normalized)) {
-      emit('onError', `Enter a valid ${NET.roomCodeLength}-character room code.`);
+      emit('onError', `Geçerli bir ${NET.roomCodeLength} karakterli oda kodu gir.`);
       return;
     }
     teardown();
@@ -351,7 +351,7 @@ export function createOnline(handlers = {}) {
     lastSnapshotSeq = -1;
     pingMs = null;
     if (typeof Peer !== 'function') {
-      fail('PeerJS failed to load. Check your internet connection and refresh the page.');
+      fail('PeerJS yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.');
       return;
     }
     const thisPeer = new Peer();
@@ -361,7 +361,7 @@ export function createOnline(handlers = {}) {
 
     const timeout = () => {
       if (my !== session || thisPeer !== peer || ready) return;
-      fail('Connection timed out. Check the room code and that the host is still waiting.');
+      fail('Bağlantı zaman aşımına uğradı. Oda kodunu ve sunucunun hâlâ beklediğini kontrol et.');
     };
     connectTimer = setTimeout(timeout, NET.connectTimeoutMs);
 
@@ -382,18 +382,18 @@ export function createOnline(handlers = {}) {
         });
         attachConnection(target);
       } catch {
-        failJoin('Could not open a connection to that room. Try again.');
+        failJoin('Bu odaya bağlantı açılamadı. Tekrar dene.');
       }
     });
 
     thisPeer.on('error', (error) => {
       if (my !== session || thisPeer !== peer) return;
       if (error?.type === 'peer-unavailable') {
-        failJoin('Wrong room code — no open room has that code. Check the code and try again.');
+        failJoin('Oda kodu yanlış — bu kodla açık bir oda yok. Kodu kontrol edip tekrar dene.');
       } else if (!opened) {
-        failJoin(`Could not reach the matchmaking service (${error?.type || 'network'}). Check your internet connection and try again.`);
+        failJoin(`Eşleştirme servisine ulaşılamadı (${error?.type || 'ağ'}). İnternet bağlantını kontrol edip tekrar dene.`);
       } else if (error?.type === 'webrtc' || error?.type === 'network' || error?.type === 'socket-error') {
-        failJoin('Connection failed. The network may be blocking WebRTC, or the host left the room.');
+        failJoin('Bağlantı kurulamadı. Ağ WebRTC\'yi engelliyor olabilir veya sunucu odadan ayrılmış olabilir.');
       }
     });
   }

@@ -1,12 +1,12 @@
 {
   "player": { "name": "Hornets" },
   "bots": [
-    { "name": "Falcons", "tier": "medium" },
-    { "name": "Tigers", "tier": "medium" },
-    { "name": "Sharks", "tier": "hard" },
-    { "name": "Wolves", "tier": "hard" },
-    { "name": "Dragons", "tier": "hard" },
-    { "name": "Panthers", "tier": "expert" },
-    { "name": "Vipers", "tier": "expert" }
+    { "name": "Şahinler", "tier": "medium" },
+    { "name": "Kaplanlar", "tier": "medium" },
+    { "name": "Köpekbalıkları", "tier": "hard" },
+    { "name": "Kurtlar", "tier": "hard" },
+    { "name": "Ejderhalar", "tier": "hard" },
+    { "name": "Panterler", "tier": "expert" },
+    { "name": "Engerekler", "tier": "expert" }
   ]
 }

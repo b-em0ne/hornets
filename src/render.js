@@ -607,10 +607,10 @@ export function createRenderer(canvas, heads = []) {
     const rightX = px + panelW - 58;
     const badgeY = py + 55;
     const teamNames = Array.isArray(state.teamNames) ? state.teamNames : [];
-    const leftLabel = shortTeamLabel(teamNames[0], 'P1');
+    const leftLabel = shortTeamLabel(teamNames[0], '1. OYUNCU');
     const rightLabel = shortTeamLabel(
       teamNames[1],
-      state.mode === 'bot' ? 'BOT' : 'P2',
+      state.mode === 'bot' ? 'BOT' : '2. OYUNCU',
     );
 
     // Cartoon panel: chunky dark outline, cream face and a hard drop shadow.
@@ -633,7 +633,7 @@ export function createRenderer(canvas, heads = []) {
     ctx.font = `800 ${rightLabel.length > 8 ? 10 : 12}px ${FONT}`;
     ctx.fillText(rightLabel, rightX, py + 20);
     ctx.font = `800 12px ${FONT}`;
-    ctx.fillText('TIME', W / 2, py + 20);
+    ctx.fillText('SÜRE', W / 2, py + 20);
 
     // Score badges.
     const badges = [
@@ -693,11 +693,11 @@ export function createRenderer(canvas, heads = []) {
     ctx.lineJoin = 'round';
 
     if (state.phase === 'kickoff') {
-      const text = state.phaseTicks > 24 ? 'READY' : 'GO!';
+      const text = state.phaseTicks > 24 ? 'HAZIR' : 'BAŞLA!';
       ctx.font = `800 68px ${FONT}`;
       ctx.fillStyle = 'rgba(10, 18, 27, 0.35)';
       ctx.fillText(text, W / 2, 306);
-      outlinedText(text, W / 2, 300, text === 'GO!' ? UI_YELLOW : UI_CREAM, UI_INK, 12);
+      outlinedText(text, W / 2, 300, text === 'BAŞLA!' ? UI_YELLOW : UI_CREAM, UI_INK, 12);
       if (typeof state.mapName === 'string' && state.mapName) {
         ctx.font = `800 22px ${FONT}`;
         outlinedText(state.mapName, W / 2, 372, UI_CREAM, UI_INK, 7);
@@ -708,15 +708,15 @@ export function createRenderer(canvas, heads = []) {
       const color = state.lastScorer === 0 ? COL.p1 : COL.p2;
       ctx.font = `800 92px ${FONT}`;
       ctx.fillStyle = 'rgba(10, 18, 27, 0.35)';
-      ctx.fillText('GOAL!', W / 2, 308);
-      outlinedText('GOAL!', W / 2, 300, color, UI_INK, 14);
+      ctx.fillText('GOL!', W / 2, 308);
+      outlinedText('GOL!', W / 2, 300, color, UI_INK, 14);
     }
 
     if (state.phase === 'playing' && state.goldenGoal) {
       const pulse = 0.72 + Math.sin(state.tick * 0.12) * 0.2;
       ctx.globalAlpha = pulse;
       ctx.font = `800 28px ${FONT}`;
-      outlinedText('GOLDEN GOAL', W / 2, Math.max(0, view.worldTop) + 152, UI_YELLOW, UI_INK, 8);
+      outlinedText('ALTIN GOL', W / 2, Math.max(0, view.worldTop) + 152, UI_YELLOW, UI_INK, 8);
       ctx.globalAlpha = 1;
     }
     ctx.restore();

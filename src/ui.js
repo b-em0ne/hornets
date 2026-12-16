@@ -117,11 +117,11 @@ export function createUI({
 
   function setMaps({ mode, pick }) {
     const online = mode === 'online-create';
-    mapEyebrowEl.textContent = online ? 'Online 1v1' : 'Vs Bot';
+    mapEyebrowEl.textContent = online ? 'Online 1v1' : 'Bota Karşı';
     mapHint.textContent = online
-      ? 'Choose the stadium the room will play on.'
-      : 'Choose the stadium for this match.';
-    mapStartBtn.textContent = online ? 'Create Room' : 'Kick off';
+      ? 'Odanın oynanacağı stadyumu seç.'
+      : 'Bu maçın stadyumunu seç.';
+    mapStartBtn.textContent = online ? 'Oda Kur' : 'Başla';
     mapCards.forEach((card, index) => {
       const active = index === pick;
       card.classList.toggle('is-active', active);
@@ -187,34 +187,34 @@ export function createUI({
     const online = headState.mode === 'online-create' || headState.mode === 'online-join';
     const league = headState.mode === 'league';
     headsEyebrow.textContent = local
-      ? '2 Players'
+      ? '2 Oyuncu'
       : online
         ? 'Online 1v1'
         : league
-          ? 'League'
-          : 'Vs Bot';
-    headsTitle.textContent = local ? 'Choose your heads' : 'Choose your head';
+          ? 'Lig'
+          : 'Bota Karşı';
+    headsTitle.textContent = local ? 'Kafalarınızı seçin' : 'Kafanı seç';
     headsHint.textContent = local
-      ? 'Player 1: A/D move, Space pick. Player 2: arrows move, Enter pick.'
+      ? '1. Oyuncu: A/D hareket, Space seç. 2. Oyuncu: yön tuşları hareket, Enter seç.'
       : online
-        ? 'Pick your head, then continue. A/D and Space also work.'
+        ? 'Kafanı seç, sonra devam et. A/D ve Space de çalışır.'
         : league
-          ? `Pick your head. ${CONFIG.league.teamCount} teams, ${CONFIG.league.rounds} rounds, then the top ${CONFIG.league.qualifiers} fight for the trophy.`
-          : 'Tap or click a head, then Kick off. A/D and Space also work.';
+          ? `Kafanı seç. ${CONFIG.league.teamCount} takım, ${CONFIG.league.rounds} hafta; ilk ${CONFIG.league.qualifiers} takım kupaya kalır.`
+          : 'Bir kafaya dokun veya tıkla, sonra Başla. A/D ve Space de çalışır.';
     headsP1Label.textContent = local
-      ? 'Player 1 \u00b7 A/D \u00b7 Space'
+      ? '1. Oyuncu \u00b7 A/D \u00b7 Space'
       : league
-        ? 'Your league head'
-        : 'Your head';
+        ? 'Lig kafan'
+        : 'Kafan';
     headsP2Row.hidden = !local;
     headsStartBtn.textContent =
       headState.mode === 'online-create'
-        ? 'Create Room'
+        ? 'Oda Kur'
         : headState.mode === 'online-join'
-          ? 'Continue'
+          ? 'Devam et'
           : league
-            ? 'Start league'
-            : 'Kick off';
+            ? 'Ligi başlat'
+            : 'Başla';
     for (let player = 0; player < 2; player += 1) {
       headCards[player].forEach((card, index) => {
         const active = index === headState.picks[player];
@@ -317,14 +317,14 @@ export function createUI({
       onlineError.hidden = true;
       onlineError.textContent = '';
     }
-    onlineCancelBtn.textContent = info.cancelLabel || 'Cancel';
+    onlineCancelBtn.textContent = info.cancelLabel || 'İptal';
   }
 
   function setOnlineHud({ visible, code, ping } = {}) {
     onlineHud.hidden = !visible;
     if (!visible) return;
     const pingText = ping == null ? 'Ping ...' : `Ping ${ping} ms`;
-    onlineHud.textContent = code ? `Room ${code} \u00b7 ${pingText}` : pingText;
+    onlineHud.textContent = code ? `Oda ${code} \u00b7 ${pingText}` : pingText;
   }
 
   function setRematchState({ disabled = false, note = '' } = {}) {
@@ -344,9 +344,15 @@ export function createUI({
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function capitalize(value) {
-    const text = String(value || '');
-    return text ? `${text[0].toUpperCase()}${text.slice(1)}` : '';
+  const TIER_NAMES = {
+    easy: 'Kolay',
+    medium: 'Orta',
+    hard: 'Zor',
+    expert: 'Uzman',
+  };
+
+  function tierName(value) {
+    return TIER_NAMES[value] || 'Bot';
   }
 
   function headFor(team) {
@@ -378,9 +384,8 @@ export function createUI({
 
   function teamMeta(team) {
     if (!team) return '';
-    if (team.isPlayer) return 'You';
-    const tier = team.tier ? capitalize(team.tier) : 'Bot';
-    return `${tier} \u00b7 ${team.strength ?? '?'}`;
+    if (team.isPlayer) return 'Sen';
+    return `${tierName(team.tier)} \u00b7 ${team.strength ?? '?'}`;
   }
 
   function leagueActionButton(label, action, primary = false) {
@@ -400,7 +405,7 @@ export function createUI({
     const scoreEl = score == null ? null : makeEl('span', 'league-panel-score', String(score));
     panel.append(
       leagueAvatar(team),
-      makeEl('strong', 'league-team-name', team?.name || 'TBD'),
+      makeEl('strong', 'league-team-name', team?.name || '?'),
       makeEl('span', 'league-team-meta', `${side} \u00b7 ${teamMeta(team)}`),
     );
     if (scoreEl) panel.append(scoreEl);
@@ -415,30 +420,33 @@ export function createUI({
     const card = makeEl('div', 'card league-card');
     const eyebrow =
       view.stage === 'league'
-        ? `League \u00b7 Round ${view.round}`
+        ? `Lig \u00b7 ${view.round}. Hafta`
         : view.stage === 'semi'
-          ? 'Semi-final'
+          ? 'Yarı final'
           : view.stage === 'final'
             ? 'Final'
-            : 'Third place';
-    card.append(makeEl('p', 'eyebrow', eyebrow), makeEl('h2', '', `${home?.name || 'TBD'} vs ${away?.name || 'TBD'}`));
+            : 'Üçüncülük maçı';
+    card.append(
+      makeEl('p', 'eyebrow', eyebrow),
+      makeEl('h2', '', `${home?.name || '?'} - ${away?.name || '?'}`),
+    );
     const fixture = makeEl('div', 'league-fixture');
     fixture.append(
-      teamPanel(home, 'Home'),
+      teamPanel(home, 'Ev'),
       makeEl('div', 'league-vs', 'VS'),
-      teamPanel(away, 'Away'),
+      teamPanel(away, 'Dep'),
     );
     card.append(fixture);
     if (view.map) {
-      card.append(makeEl('p', 'league-map', `Map: ${view.map.name}`));
+      card.append(makeEl('p', 'league-map', `Saha: ${view.map.name}`));
     }
     if (view.note) card.append(makeEl('p', 'menu-note league-note', view.note));
     const actions = makeEl('div', 'button-row league-actions');
-    actions.append(leagueActionButton('Play match', 'play', true));
+    actions.append(leagueActionButton('Maçı Oyna', 'play', true));
     if (view.allowSimulate) {
-      actions.append(leagueActionButton('Simulate the rest', 'simulate'));
+      actions.append(leagueActionButton('Kalanı Simüle Et', 'simulate'));
     }
-    actions.append(leagueActionButton('Main menu', 'menu'));
+    actions.append(leagueActionButton('Ana Menü', 'menu'));
     card.append(actions);
     return card;
   }
@@ -447,15 +455,15 @@ export function createUI({
     const league = view.league;
     const card = makeEl('div', 'card league-card league-table-card');
     card.append(
-      makeEl('p', 'eyebrow', `League \u00b7 Round ${view.round} complete`),
-      makeEl('h2', '', 'League table'),
+      makeEl('p', 'eyebrow', `Lig \u00b7 ${view.round}. Hafta tamamlandı`),
+      makeEl('h2', '', 'Puan durumu'),
     );
     const wrap = makeEl('div', 'league-table-wrap');
     const table = document.createElement('table');
     table.className = 'league-table';
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
-    for (const label of ['#', 'Team', 'P', 'W', 'D', 'L', 'GF', 'GA', 'GD', 'Pts']) {
+    for (const label of ['#', 'Takım', 'O', 'G', 'B', 'M', 'AG', 'YG', 'AV', 'P']) {
       headRow.append(makeEl('th', '', label));
     }
     thead.append(headRow);
@@ -484,7 +492,7 @@ export function createUI({
     wrap.append(table);
     card.append(wrap);
 
-    card.append(makeEl('h3', 'league-results-title', `Round ${view.round} results`));
+    card.append(makeEl('h3', 'league-results-title', `${view.round}. Hafta sonuçları`));
     const results = makeEl('div', 'league-results');
     for (const fixture of view.results) {
       const home = getTeam(league, fixture.homeId);
@@ -498,7 +506,7 @@ export function createUI({
         makeEl('strong', 'league-result-score', fixture.played ? `${fixture.homeGoals} \u2013 ${fixture.awayGoals}` : '\u2013'),
         makeEl('span', 'league-result-team is-away', away?.name || '?'),
       );
-      if (fixture.simulated) row.append(makeEl('span', 'league-result-sim', 'sim'));
+      if (fixture.simulated) row.append(makeEl('span', 'league-result-sim', 'otomatik'));
       results.append(row);
     }
     card.append(results);
@@ -506,13 +514,13 @@ export function createUI({
     const actions = makeEl('div', 'button-row league-actions');
     const nextLabel =
       league.stage === LEAGUE_STAGES.LEAGUE
-        ? 'Next round'
+        ? 'Sonraki Hafta'
         : league.stage === LEAGUE_STAGES.PODIUM
-          ? 'Podium'
-          : 'Semi-finals';
+          ? 'Podyum'
+          : 'Yarı Finaller';
     actions.append(leagueActionButton(nextLabel, 'next', true));
-    if (view.allowSimulate) actions.append(leagueActionButton('Simulate the rest', 'simulate'));
-    actions.append(leagueActionButton('Main menu', 'menu'));
+    if (view.allowSimulate) actions.append(leagueActionButton('Kalanı Simüle Et', 'simulate'));
+    actions.append(leagueActionButton('Ana Menü', 'menu'));
     card.append(actions);
     return card;
   }
@@ -532,7 +540,7 @@ export function createUI({
       if (winner) row.classList.add('is-winner');
       row.append(
         leagueAvatar(team),
-        makeEl('span', 'bracket-team-name', team?.name || 'TBD'),
+        makeEl('span', 'bracket-team-name', team?.name || '?'),
         makeEl('span', 'bracket-team-meta', team ? teamMeta(team) : ''),
         makeEl('span', 'bracket-team-score', match?.played ? String(goals ?? 0) : '\u2013'),
       );
@@ -543,7 +551,7 @@ export function createUI({
         makeEl(
           'div',
           'bracket-pens',
-          `Penalties ${match.penalties.home} \u2013 ${match.penalties.away}`,
+          `Penaltılar ${match.penalties.home} \u2013 ${match.penalties.away}`,
         ),
       );
     }
@@ -557,27 +565,27 @@ export function createUI({
     const nextMatchId = next?.match?.id || null;
     const card = makeEl('div', 'card league-card league-bracket-card');
     card.append(
-      makeEl('p', 'eyebrow', 'Knockout'),
-      makeEl('h2', '', league.stage === LEAGUE_STAGES.FINALS ? 'Finals' : 'Semi-finals'),
+      makeEl('p', 'eyebrow', 'Eleme turu'),
+      makeEl('h2', '', league.stage === LEAGUE_STAGES.FINALS ? 'Finaller' : 'Yarı finaller'),
     );
     const grid = makeEl('div', 'league-bracket');
     const semiColumn = makeEl('div', 'bracket-column');
-    semiColumn.append(makeEl('h3', 'bracket-title', 'Semi-finals'));
+    semiColumn.append(makeEl('h3', 'bracket-title', 'Yarı finaller'));
     (bracket.semiFinals || []).forEach((match, index) => {
-      semiColumn.append(bracketMatch(match, `Semi-final ${index + 1}`, league, nextMatchId));
+      semiColumn.append(bracketMatch(match, `Yarı final ${index + 1}`, league, nextMatchId));
     });
     const finalColumn = makeEl('div', 'bracket-column');
     finalColumn.append(makeEl('h3', 'bracket-title', 'Final'));
     finalColumn.append(bracketMatch(bracket.final, 'Final', league, nextMatchId));
-    finalColumn.append(makeEl('h3', 'bracket-title', 'Third place'));
-    finalColumn.append(bracketMatch(bracket.thirdPlace, 'Third place', league, nextMatchId));
+    finalColumn.append(makeEl('h3', 'bracket-title', 'Üçüncülük maçı'));
+    finalColumn.append(bracketMatch(bracket.thirdPlace, 'Üçüncülük maçı', league, nextMatchId));
     grid.append(semiColumn, finalColumn);
     card.append(grid);
     if (view.note) card.append(makeEl('p', 'menu-note league-note', view.note));
     const actions = makeEl('div', 'button-row league-actions');
-    if (next) actions.append(leagueActionButton('Play match', 'play', true));
-    if (view.allowSimulate) actions.append(leagueActionButton('Simulate the rest', 'simulate'));
-    actions.append(leagueActionButton('Main menu', 'menu'));
+    if (next) actions.append(leagueActionButton('Maçı Oyna', 'play', true));
+    if (view.allowSimulate) actions.append(leagueActionButton('Kalanı Simüle Et', 'simulate'));
+    actions.append(leagueActionButton('Ana Menü', 'menu'));
     card.append(actions);
     return card;
   }
@@ -591,26 +599,26 @@ export function createUI({
     const penalties = match.penalties || { home: 0, away: 0 };
     const card = makeEl('div', 'card league-card');
     card.append(
-      makeEl('p', 'eyebrow', 'Penalty shootout'),
-      makeEl('h2', '', `${home?.name || 'Home'} vs ${away?.name || 'Away'}`),
+      makeEl('p', 'eyebrow', 'Penaltı atışları'),
+      makeEl('h2', '', `${home?.name || 'Ev'} - ${away?.name || 'Dep'}`),
       makeEl('p', 'score-line league-penalty-score', `${penalties.home} \u2013 ${penalties.away}`),
     );
     const fixture = makeEl('div', 'league-fixture league-penalty-teams');
     fixture.append(
-      teamPanel(home, 'Home', penalties.home),
-      makeEl('div', 'league-vs', 'PENS'),
-      teamPanel(away, 'Away', penalties.away),
+      teamPanel(home, 'Ev', penalties.home),
+      makeEl('div', 'league-vs', 'PEN'),
+      teamPanel(away, 'Dep', penalties.away),
     );
     card.append(fixture);
     card.append(
       makeEl(
         'p',
         'menu-note league-note',
-        `Level after golden goal. ${winner?.name || 'Winner'} win the shootout.`,
+        `Altın golden sonra eşitlik bozulmadı; penaltılarda ${winner?.name || 'kazanan'} kazandı.`,
       ),
     );
     const actions = makeEl('div', 'button-row league-actions');
-    actions.append(leagueActionButton('Continue', 'penalty-continue', true));
+    actions.append(leagueActionButton('Devam Et', 'penalty-continue', true));
     card.append(actions);
     return card;
   }
@@ -620,15 +628,15 @@ export function createUI({
     const podium = league.podium || {};
     const card = makeEl('div', 'card league-card');
     card.append(
-      makeEl('p', 'eyebrow', 'Season complete'),
-      makeEl('h2', '', 'Podium'),
+      makeEl('p', 'eyebrow', 'Sezon tamamlandı'),
+      makeEl('h2', '', 'Podyum'),
     );
     const list = makeEl('div', 'league-podium');
     const places = [
-      ['first', '1st'],
-      ['second', '2nd'],
-      ['third', '3rd'],
-      ['fourth', '4th'],
+      ['first', '1.'],
+      ['second', '2.'],
+      ['third', '3.'],
+      ['fourth', '4.'],
     ];
     for (const [key, label] of places) {
       const team = getTeam(league, podium[key]);
@@ -645,8 +653,8 @@ export function createUI({
     card.append(list);
     const actions = makeEl('div', 'button-row league-actions');
     actions.append(
-      leagueActionButton('New league', 'podium-new', true),
-      leagueActionButton('Main menu', 'podium-menu'),
+      leagueActionButton('Yeni Lig', 'podium-new', true),
+      leagueActionButton('Ana Menü', 'podium-menu'),
     );
     card.append(actions);
     return card;
@@ -655,14 +663,14 @@ export function createUI({
   function renderConfirm() {
     const card = makeEl('div', 'card card-small');
     card.append(
-      makeEl('p', 'eyebrow', 'League'),
-      makeEl('h2', '', 'Start a new league?'),
-      makeEl('p', 'lede', 'Your current league progress will be lost.'),
+      makeEl('p', 'eyebrow', 'Lig'),
+      makeEl('h2', '', 'Yeni lig başlatılsın mı?'),
+      makeEl('p', 'lede', 'Mevcut lig ilerlemen kaybolacak.'),
     );
     const actions = makeEl('div', 'button-row');
     actions.append(
-      leagueActionButton('Start new league', 'confirm-new', true),
-      leagueActionButton('Cancel', 'cancel-new'),
+      leagueActionButton('Yeni Lig Başlat', 'confirm-new', true),
+      leagueActionButton('İptal', 'cancel-new'),
     );
     card.append(actions);
     return card;
@@ -691,7 +699,7 @@ export function createUI({
         break;
       default:
         card = makeEl('div', 'card card-small');
-        card.append(makeEl('h2', '', 'League'));
+        card.append(makeEl('h2', '', 'Lig'));
         break;
     }
     clearNode(leagueViewEl);
@@ -707,7 +715,7 @@ export function createUI({
   }
 
   function setLeagueMenu({ hasSave = false, progress = '' } = {}) {
-    leagueBtn.textContent = hasSave ? 'Continue league' : 'League';
+    leagueBtn.textContent = hasSave ? 'Lige devam et' : 'Lig';
     leagueNewBtn.hidden = !hasSave;
     leagueNote.hidden = !hasSave || !progress;
     leagueNote.textContent = hasSave ? progress : '';
@@ -735,15 +743,15 @@ export function createUI({
       if (meta.league) {
         const score = state.score || [0, 0];
         const level = score[0] === score[1];
-        const opponent = meta.leagueOpponent || 'Opponent';
+        const opponent = meta.leagueOpponent || 'Rakip';
         endTitle.textContent =
-          score[0] > score[1] ? 'You win' : level ? 'Draw' : `${opponent} win`;
-        endNote.textContent = meta.leagueNote || 'League';
+          score[0] > score[1] ? 'Kazandın' : level ? 'Berabere' : `${opponent} kazandı`;
+        endNote.textContent = meta.leagueNote || 'Lig';
         endNote.classList.toggle('is-golden', Boolean(state.goldenGoal));
         endScore.textContent = `${score[0]} \u2013 ${score[1]}`;
         rematchBtn.hidden = true;
         endContinueBtn.hidden = false;
-        endContinueBtn.textContent = meta.leagueKnockout && level ? 'Penalties' : 'Continue';
+        endContinueBtn.textContent = meta.leagueKnockout && level ? 'Penaltılar' : 'Devam Et';
         setRematchState();
         endContinueBtn.focus({ preventScroll: true });
         return;
@@ -753,25 +761,25 @@ export function createUI({
         const localIndex = meta.localIndex ?? 0;
         endTitle.textContent =
           state.winner === null
-            ? 'Draw'
+            ? 'Berabere'
             : state.winner === localIndex
-              ? 'You win'
-              : 'Opponent wins';
+              ? 'Kazandın'
+              : 'Rakip kazandı';
       } else {
         endTitle.textContent =
           state.winner === null
-            ? 'Draw'
+            ? 'Berabere'
             : state.mode === 'bot'
               ? humanWon
-                ? 'You win'
-                : 'Bot wins'
-              : `Player ${state.winner + 1} wins`;
+                ? 'Kazandın'
+                : 'Bot kazandı'
+              : `${state.winner + 1}. Oyuncu kazandı`;
       }
 
-      const label = state.goldenGoal ? 'Golden goal' : 'Full time';
+      const label = state.goldenGoal ? 'Altın gol' : 'Maç sonu';
       const level =
         state.mode === 'bot' && state.botDifficulty
-          ? `${state.botDifficulty[0].toUpperCase()}${state.botDifficulty.slice(1)} bot`
+          ? `${tierName(state.botDifficulty)} bot`
           : state.mode === 'online'
             ? 'Online'
             : null;
@@ -787,10 +795,10 @@ export function createUI({
     }
     if (name === 'pause') {
       const byHost = Boolean(meta.onlineGuest);
-      pauseTitle.textContent = byHost ? 'Paused by host' : 'Paused';
+      pauseTitle.textContent = byHost ? 'Sunucu duraklattı' : 'Duraklatıldı';
       pauseNote.textContent = byHost
-        ? 'The host stepped away or backgrounded the app. The match resumes when the host returns and presses Resume.'
-        : 'Esc toggles pause. The match also pauses when the window loses focus.';
+        ? 'Sunucu ayrıldı veya uygulamayı arka plana aldı. Sunucu dönüp Devam Et\'e bastığında maç sürer.'
+        : 'Esc ile duraklatabilirsin. Pencere odağı kaybolduğunda maç ayrıca duraklar.';
       resumeBtnEl.hidden = byHost;
     }
     if (name === 'device') {

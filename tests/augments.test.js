@@ -40,7 +40,7 @@ function withPickup(state, patch = {}) {
 test('augment list is data-driven and injury lasts 10s', () => {
   const injury = AUGMENTS.find((augment) => augment.id === 'injury');
   assert(injury, 'injury augment missing');
-  assertEqual(injury.name, 'Injury');
+  assertEqual(injury.name, 'Sakatlık');
   assert(injury.duration === 10, 'injury duration should be 10s');
   assert(typeof injury.effect === 'function', 'injury effect should be a function');
   assert('icon' in injury, 'optional icon field missing');

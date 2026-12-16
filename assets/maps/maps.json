@@ -1,19 +1,19 @@
 [
   {
     "id": "classic",
-    "name": "Classic Arena",
+    "name": "Klasik Arena",
     "background": null,
     "barrierLayout": "none"
   },
   {
     "id": "center-platform",
-    "name": "Center Platform",
+    "name": "Orta Platform",
     "background": null,
     "barrierLayout": "barrier1"
   },
   {
     "id": "twin-platforms",
-    "name": "Twin Platforms",
+    "name": "İkiz Platformlar",
     "background": null,
     "barrierLayout": "barrier2"
   }

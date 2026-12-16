@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="tr">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -21,32 +21,32 @@
   <body>
     <div id="app">
       <div id="stage">
-        <canvas id="game" role="img" aria-label="Hornets match field"></canvas>
+        <canvas id="game" role="img" aria-label="Hornets maç sahası"></canvas>
       </div>
       <button
         id="btn-ingame-menu"
         class="game-menu-btn"
         type="button"
-        aria-label="Return to main menu"
+        aria-label="Ana menüye dön"
         hidden
       >
-        <span aria-hidden="true">&#8592;</span> Menu
+        <span aria-hidden="true">&#8592;</span> Menü
       </button>
-      <div id="touch-controls" role="group" aria-label="Touch controls">
+      <div id="touch-controls" role="group" aria-label="Dokunmatik kontroller">
         <div class="pad pad-move">
-          <button class="touch-btn" type="button" data-action="left" aria-label="Move left">
+          <button class="touch-btn" type="button" data-action="left" aria-label="Sola git">
             &#9664;
           </button>
-          <button class="touch-btn" type="button" data-action="right" aria-label="Move right">
+          <button class="touch-btn" type="button" data-action="right" aria-label="Sağa git">
             &#9654;
           </button>
         </div>
         <div class="pad pad-actions">
-          <button class="touch-btn touch-jump" type="button" data-action="jump" aria-label="Jump">
-            Jump
+          <button class="touch-btn touch-jump" type="button" data-action="jump" aria-label="Zıpla">
+            Zıpla
           </button>
-          <button class="touch-btn touch-kick" type="button" data-action="kick" aria-label="Kick">
-            Kick
+          <button class="touch-btn touch-kick" type="button" data-action="kick" aria-label="Vur">
+            Vur
           </button>
         </div>
       </div>
@@ -56,14 +56,14 @@
       <section id="screen-device" class="screen" hidden aria-labelledby="device-title">
         <div class="card card-small">
           <p class="eyebrow">Hornets</p>
-          <h2 id="device-title">Desktop or Mobile?</h2>
-          <p class="lede">Choose your controls. You can change this later from the main menu.</p>
+          <h2 id="device-title">Bilgisayar mı, mobil mi?</h2>
+          <p class="lede">Kontrollerini seç. Bunu daha sonra ana menüden değiştirebilirsin.</p>
           <div class="button-row">
             <button id="btn-device-desktop" class="btn" type="button" data-device="desktop">
-              Desktop
+              Bilgisayar
             </button>
             <button id="btn-device-mobile" class="btn btn-primary" type="button" data-device="mobile">
-              Mobile
+              Mobil
             </button>
           </div>
         </div>
@@ -71,54 +71,54 @@
 
       <section id="screen-menu" class="screen" hidden aria-labelledby="menu-title">
         <div class="card">
-          <p class="eyebrow">1v1 head soccer</p>
+          <p class="eyebrow">1v1 kafa futbolu</p>
           <h1 id="menu-title">Hornets</h1>
           <p class="lede">
-            Score more goals than your rival. If the score is level after 90 seconds,
-            the next goal wins.
+            Rakibinden daha fazla gol at. 90 saniye sonunda skor eşitse atılan ilk gol
+            maçı kazanır.
           </p>
 
-          <div class="difficulty" role="group" aria-label="Bot difficulty">
-            <span class="difficulty-label">Bot difficulty</span>
-            <button class="chip" type="button" data-difficulty="easy" aria-pressed="false">Easy</button>
-            <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Medium</button>
-            <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
-            <button class="chip" type="button" data-difficulty="expert" aria-pressed="false">Expert</button>
+          <div class="difficulty" role="group" aria-label="Bot zorluğu">
+            <span class="difficulty-label">Bot zorluğu</span>
+            <button class="chip" type="button" data-difficulty="easy" aria-pressed="false">Kolay</button>
+            <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Orta</button>
+            <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Zor</button>
+            <button class="chip" type="button" data-difficulty="expert" aria-pressed="false">Uzman</button>
           </div>
 
-          <div class="difficulty" role="group" aria-label="Device layout">
-            <span class="difficulty-label">Layout</span>
-            <button class="chip" type="button" data-device="desktop" aria-pressed="false">Desktop</button>
-            <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobile</button>
+          <div class="difficulty" role="group" aria-label="Cihaz düzeni">
+            <span class="difficulty-label">Düzen</span>
+            <button class="chip" type="button" data-device="desktop" aria-pressed="false">Bilgisayar</button>
+            <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobil</button>
           </div>
 
           <div class="menu-actions">
-            <button id="btn-bot" class="btn btn-primary" type="button">Vs Bot</button>
-            <button id="btn-league" class="btn" type="button">League</button>
-            <button id="btn-league-new" class="btn" type="button" hidden>New league</button>
+            <button id="btn-bot" class="btn btn-primary" type="button">Bota Karşı</button>
+            <button id="btn-league" class="btn" type="button">Lig</button>
+            <button id="btn-league-new" class="btn" type="button" hidden>Yeni lig</button>
             <button id="btn-start" class="btn desktop-only" type="button">
-              2 Players <span class="hint">Enter</span>
+              2 Oyuncu <span class="hint">Enter</span>
             </button>
-            <button id="btn-create" class="btn" type="button">Create Room</button>
-            <button id="btn-join" class="btn" type="button">Join Room</button>
+            <button id="btn-create" class="btn" type="button">Oda Kur</button>
+            <button id="btn-join" class="btn" type="button">Odaya Katıl</button>
           </div>
           <p id="league-note" class="menu-note league-menu-note" hidden></p>
 
           <p class="menu-note desktop-only">
-            Vs Bot: you are Player 1. The bot uses the same physics and controls.
+            Bota Karşı: 1. Oyuncusun. Bot aynı fizik ve kontrolleri kullanır.
           </p>
           <p class="menu-note mobile-only">
-            Vs Bot: move on the left, jump and kick on the right. Switch layout above.
+            Bota Karşı: soldan hareket et, sağdan zıpla ve vur. Düzeni yukarıdan değiştir.
           </p>
 
           <div class="controls desktop-only">
             <div class="controls-col">
-              <h2>Player 1</h2>
-              <p><kbd>A</kbd><kbd>D</kbd> move &middot; <kbd>W</kbd> jump &middot; <kbd>Space</kbd> kick</p>
+              <h2>1. Oyuncu</h2>
+              <p><kbd>A</kbd><kbd>D</kbd> hareket &middot; <kbd>W</kbd> zıpla &middot; <kbd>Space</kbd> vur</p>
             </div>
             <div class="controls-col">
-              <h2>Player 2</h2>
-              <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> move &middot; <kbd>&uarr;</kbd> jump &middot; <kbd>Enter</kbd> kick</p>
+              <h2>2. Oyuncu</h2>
+              <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> hareket &middot; <kbd>&uarr;</kbd> zıpla &middot; <kbd>Enter</kbd> vur</p>
             </div>
           </div>
         </div>
@@ -126,33 +126,33 @@
 
       <section id="screen-heads" class="screen" hidden aria-labelledby="heads-title">
         <div class="card heads-card">
-          <p class="eyebrow" id="heads-eyebrow">Vs Bot</p>
-          <h2 id="heads-title">Choose your head</h2>
+          <p class="eyebrow" id="heads-eyebrow">Bota Karşı</p>
+          <h2 id="heads-title">Kafanı seç</h2>
           <p class="menu-note heads-hint" id="heads-hint"></p>
           <div class="head-picker-row">
-            <p class="head-picker-label" id="heads-p1-label">Your head</p>
+            <p class="head-picker-label" id="heads-p1-label">Kafan</p>
             <div class="head-picker" id="heads-p1" data-player="0"></div>
           </div>
           <div class="head-picker-row" id="heads-p2-row" hidden>
-            <p class="head-picker-label" id="heads-p2-label">Player 2 &middot; &larr;/&rarr; &middot; Enter</p>
+            <p class="head-picker-label" id="heads-p2-label">2. Oyuncu &middot; &larr;/&rarr; &middot; Enter</p>
             <div class="head-picker" id="heads-p2" data-player="1"></div>
           </div>
           <div class="button-row heads-actions">
-            <button id="btn-heads-back" class="btn" type="button">Back</button>
-            <button id="btn-heads-start" class="btn btn-primary" type="button">Kick off</button>
+            <button id="btn-heads-back" class="btn" type="button">Geri</button>
+            <button id="btn-heads-start" class="btn btn-primary" type="button">Başla</button>
           </div>
         </div>
       </section>
 
       <section id="screen-map" class="screen" hidden aria-labelledby="map-title">
         <div class="card">
-          <p class="eyebrow" id="map-eyebrow">Select Map</p>
-          <h2 id="map-title">Choose a field</h2>
-          <p class="menu-note" id="map-hint">Pick the stadium for this mobile match.</p>
-          <div class="map-grid" id="map-grid" role="group" aria-label="Stadium"></div>
+          <p class="eyebrow" id="map-eyebrow">Harita Seç</p>
+          <h2 id="map-title">Bir saha seç</h2>
+          <p class="menu-note" id="map-hint">Bu mobil maç için stadyumu seç.</p>
+          <div class="map-grid" id="map-grid" role="group" aria-label="Stadyum"></div>
           <div class="button-row map-actions">
-            <button id="btn-map-back" class="btn" type="button">Back</button>
-            <button id="btn-map-start" class="btn btn-primary" type="button">Play</button>
+            <button id="btn-map-back" class="btn" type="button">Geri</button>
+            <button id="btn-map-start" class="btn btn-primary" type="button">Oyna</button>
           </div>
         </div>
       </section>
@@ -160,8 +160,8 @@
       <section id="screen-join" class="screen" hidden aria-labelledby="join-title">
         <div class="card card-small">
           <p class="eyebrow">Online 1v1</p>
-          <h2 id="join-title">Join Room</h2>
-          <p class="menu-note">Enter the 5-character room code from the host.</p>
+          <h2 id="join-title">Odaya Katıl</h2>
+          <p class="menu-note">Sunucunun 5 karakterlik oda kodunu gir.</p>
           <input
             id="join-code"
             class="code-input"
@@ -172,12 +172,12 @@
             spellcheck="false"
             maxlength="5"
             placeholder="ABCDE"
-            aria-label="Room code"
+            aria-label="Oda kodu"
           />
           <p id="join-error" class="online-message" role="alert" hidden></p>
           <div class="button-row">
-            <button id="btn-join-back" class="btn" type="button">Back</button>
-            <button id="btn-join-submit" class="btn btn-primary" type="button">Join</button>
+            <button id="btn-join-back" class="btn" type="button">Geri</button>
+            <button id="btn-join-submit" class="btn btn-primary" type="button">Katıl</button>
           </div>
         </div>
       </section>
@@ -189,44 +189,44 @@
           <p id="online-code" class="online-code" hidden></p>
           <p class="lede" id="online-status"></p>
           <p id="online-error" class="online-message" role="alert" hidden></p>
-          <p class="menu-note">Some mobile networks need a TURN relay. If the host backgrounds the app, the match pauses.</p>
+          <p class="menu-note">Bazı mobil ağlar TURN aktarımı gerektirir. Sunucu uygulamayı arka plana alırsa maç duraklar.</p>
           <div class="button-row">
-            <button id="btn-online-cancel" class="btn" type="button">Cancel</button>
+            <button id="btn-online-cancel" class="btn" type="button">İptal</button>
           </div>
         </div>
       </section>
 
-      <section id="screen-league" class="screen league-screen" hidden aria-label="League">
+      <section id="screen-league" class="screen league-screen" hidden aria-label="Lig">
         <div id="league-view"></div>
       </section>
 
       <section id="screen-pause" class="screen" hidden aria-labelledby="pause-title">
         <div class="card card-small">
-          <h2 id="pause-title">Paused</h2>
-          <p class="lede" id="pause-note">Esc toggles pause. The match also pauses when the window loses focus.</p>
+          <h2 id="pause-title">Duraklatıldı</h2>
+          <p class="lede" id="pause-note">Esc ile duraklat. Pencere odağı kaybolduğunda maç ayrıca duraklar.</p>
           <div class="button-row">
             <button id="btn-resume" class="btn btn-primary" type="button">
-              Resume <span class="hint">Esc</span>
+              Devam et <span class="hint">Esc</span>
             </button>
-            <button id="btn-pause-menu" class="btn" type="button">Main menu</button>
+            <button id="btn-pause-menu" class="btn" type="button">Ana menü</button>
           </div>
         </div>
       </section>
 
       <section id="screen-end" class="screen" hidden aria-labelledby="end-title">
         <div class="card card-small">
-          <p class="eyebrow" id="end-note">Full time</p>
-          <h2 id="end-title">Player 1 wins</h2>
+          <p class="eyebrow" id="end-note">Maç sonu</p>
+          <h2 id="end-title">1. Oyuncu kazandı</h2>
           <p class="score-line" id="end-score">0 &ndash; 0</p>
           <p id="end-rematch-note" class="menu-note" hidden></p>
           <div class="button-row">
             <button id="btn-end-continue" class="btn btn-primary" type="button" hidden>
-              Continue
+              Devam et
             </button>
             <button id="btn-rematch" class="btn btn-primary" type="button">
-              Rematch <span class="hint">Enter</span>
+              Rövanş <span class="hint">Enter</span>
             </button>
-            <button id="btn-end-menu" class="btn" type="button">Main menu</button>
+            <button id="btn-end-menu" class="btn" type="button">Ana menü</button>
           </div>
         </div>
       </section>
@@ -237,13 +237,13 @@
     <div id="rotate" hidden>
       <div class="rotate-card">
         <div class="rotate-icon" aria-hidden="true">&#8635;</div>
-        <h2>Rotate your phone</h2>
-        <p>Hornets plays in landscape.</p>
+        <h2>Telefonunu çevir</h2>
+        <p>Hornets yatay modda oynanır.</p>
       </div>
     </div>
 
     <noscript>
-      <p class="noscript">Hornets needs JavaScript and a canvas-capable browser.</p>
+      <p class="noscript">Hornets için JavaScript ve canvas destekli bir tarayıcı gerekir.</p>
     </noscript>
 
     <script type="module" src="./src/main.js"></script>

@@ -23,32 +23,44 @@ export const TIERS = Object.freeze(['medium', 'hard', 'expert']);
 export const FALLBACK_TEAMS = Object.freeze({
   player: { name: 'Hornets' },
   bots: [
-    { name: 'Falcons', tier: 'medium' },
-    { name: 'Tigers', tier: 'medium' },
-    { name: 'Sharks', tier: 'hard' },
-    { name: 'Wolves', tier: 'hard' },
-    { name: 'Dragons', tier: 'hard' },
-    { name: 'Panthers', tier: 'expert' },
-    { name: 'Vipers', tier: 'expert' },
+    { name: 'Şahinler', tier: 'medium' },
+    { name: 'Kaplanlar', tier: 'medium' },
+    { name: 'Köpekbalıkları', tier: 'hard' },
+    { name: 'Kurtlar', tier: 'hard' },
+    { name: 'Ejderhalar', tier: 'hard' },
+    { name: 'Panterler', tier: 'expert' },
+    { name: 'Engerekler', tier: 'expert' },
   ],
+});
+
+// Saves written before the Turkish translation stored the old bot names. Rename
+// them on load so an in-progress season keeps its teams but speaks Turkish.
+const LEGACY_TEAM_NAMES = Object.freeze({
+  Falcons: 'Şahinler',
+  Tigers: 'Kaplanlar',
+  Sharks: 'Köpekbalıkları',
+  Wolves: 'Kurtlar',
+  Dragons: 'Ejderhalar',
+  Panthers: 'Panterler',
+  Vipers: 'Engerekler',
 });
 
 export const FALLBACK_MAPS = Object.freeze([
   {
     id: 'classic',
-    name: 'Classic Arena',
+    name: 'Klasik Arena',
     background: null,
     barrierLayout: 'none',
   },
   {
     id: 'center-platform',
-    name: 'Center Platform',
+    name: 'Orta Platform',
     background: null,
     barrierLayout: 'barrier1',
   },
   {
     id: 'twin-platforms',
-    name: 'Twin Platforms',
+    name: 'İkiz Platformlar',
     background: null,
     barrierLayout: 'barrier2',
   },
@@ -813,6 +825,9 @@ export function parseLeagueSave(raw) {
     if (!Array.isArray(league.teams) || league.teams.length !== L.teamCount) return null;
     if (!Array.isArray(league.fixtures) || !Array.isArray(league.table)) return null;
     if (!league.bracket || typeof league.bracket !== 'object') return null;
+    for (const team of league.teams) {
+      if (team && LEGACY_TEAM_NAMES[team.name]) team.name = LEGACY_TEAM_NAMES[team.name];
+    }
     return league;
   } catch {
     return null;

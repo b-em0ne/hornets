@@ -3,16 +3,16 @@
 export const DEFAULT_MAP_ID = 'map1';
 
 export const MOBILE_MAPS = [
-  { id: 'map1', name: 'Stadium 1', src: './assets/background-mobile.png' },
-  { id: 'map2', name: 'Stadium 2', src: './assets/background-mobile-2.png' },
-  { id: 'map3', name: 'Stadium 3', src: './assets/background-mobile-3.png' },
-  { id: 'map4', name: 'Stadium 4', src: './assets/background-mobile-4.png' },
-  { id: 'map5', name: 'Stadium 5', src: './assets/background-mobile-5.png' },
-  { id: 'map6', name: 'Stadium 6', src: './assets/background-mobile-6.png' },
-  { id: 'map7', name: 'Stadium 7', src: './assets/background-mobile-7.png' },
-  { id: 'map8', name: 'Stadium 8', src: './assets/background-mobile-8.png' },
-  { id: 'map9', name: 'Stadium 9', src: './assets/background-mobile-9.png' },
-  { id: 'map10', name: 'Stadium 10', src: './assets/background-mobile-10.png' },
+  { id: 'map1', name: 'Stadyum 1', src: './assets/background-mobile.png' },
+  { id: 'map2', name: 'Stadyum 2', src: './assets/background-mobile-2.png' },
+  { id: 'map3', name: 'Stadyum 3', src: './assets/background-mobile-3.png' },
+  { id: 'map4', name: 'Stadyum 4', src: './assets/background-mobile-4.png' },
+  { id: 'map5', name: 'Stadyum 5', src: './assets/background-mobile-5.png' },
+  { id: 'map6', name: 'Stadyum 6', src: './assets/background-mobile-6.png' },
+  { id: 'map7', name: 'Stadyum 7', src: './assets/background-mobile-7.png' },
+  { id: 'map8', name: 'Stadyum 8', src: './assets/background-mobile-8.png' },
+  { id: 'map9', name: 'Stadyum 9', src: './assets/background-mobile-9.png' },
+  { id: 'map10', name: 'Stadyum 10', src: './assets/background-mobile-10.png' },
 ];
 
 export function resolveMobileMap(id) {

@@ -1,7 +1,8 @@
 {
   "name": "Hornets",
   "short_name": "Hornets",
-  "description": "1v1 head soccer with touch controls and online play.",
+  "description": "Dokunmatik kontrollü ve online oynanabilen 1v1 kafa futbolu.",
+  "lang": "tr",
   "id": "./",
   "start_url": "./",
   "scope": "./",
