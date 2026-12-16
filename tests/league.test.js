@@ -68,6 +68,11 @@ test('league data files provide 8 teams, a balanced tier mix and 3 maps', async 
     counts[team.tier] += 1;
   }
   assertEqual(counts, { medium: 2, hard: 3, expert: 2 });
+  assertEqual(
+    names.slice().sort(),
+    ['Dragons', 'Falcons', 'Panthers', 'Sharks', 'Tigers', 'Vipers', 'Wolves'],
+    'league bot team names should be English',
+  );
   assertEqual(L.teamCount, 1 + L.botTeamCount);
   assertEqual(L.leagueMatchSeconds, CONFIG.match.durationSeconds);
   assertEqual(L.points, { win: 3, draw: 1, loss: 0 });
@@ -267,7 +272,7 @@ test('top 4 build the semi-finals, final and third-place match, with penalty sho
   assert(isPlayerOutOfTitleRace(league), 'finished league should be out of title race');
 });
 
-test('knockout player matches get seeded maps and an elimination path to the podium', () => {
+test('knockout player matches get random maps and an elimination path to the podium', () => {
   let league = createLeague({
     seed: 515,
     playerHeadId: 'head-4',
@@ -464,7 +469,7 @@ test('a full simulated league always ends with a valid podium', () => {
   }
 });
 
-test('league maps are picked deterministically with no immediate repeat', () => {
+test('league maps are picked randomly each match with no immediate repeat', () => {
   const rawMaps = normalizeLeagueMaps(null);
   const extra = normalizeLeagueMaps([
     ...rawMaps,
@@ -476,12 +481,12 @@ test('league maps are picked deterministically with no immediate repeat', () => 
     heads: HEADS,
     log: () => {},
   });
-  function pickAll(league, maps) {
+  function pickAll(league, maps, random) {
     let current = league;
     const picks = [];
     for (let round = 1; round <= L.rounds; round += 1) {
       const fixture = getPlayerFixture(current, round);
-      const picked = assignMatchMap(current, fixture.id, maps);
+      const picked = assignMatchMap(current, fixture.id, maps, random);
       current = picked.league;
       picks.push(picked.map.id);
       assertEqual(
@@ -492,27 +497,23 @@ test('league maps are picked deterministically with no immediate repeat', () => 
     }
     return picks;
   }
-  const first = pickAll(base, extra);
-  const second = pickAll(base, extra);
-  assertEqual(first, second, 'map picks should be deterministic');
-  for (let i = 1; i < first.length; i += 1) {
-    assert(first[i] !== first[i - 1], 'immediate map repeat');
+  const outcomes = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const picks = pickAll(base, extra, mulberry32(seed));
+    for (let i = 1; i < picks.length; i += 1) {
+      assert(picks[i] !== picks[i - 1], 'immediate map repeat');
+    }
+    outcomes.add(picks.join(','));
   }
+  assert(outcomes.size > 1, 'map picks should vary from match to match');
   let newMapSeen = false;
   for (let seed = 1; seed <= 120 && !newMapSeen; seed += 1) {
-    const trial = createLeague({
-      seed,
-      playerHeadId: 'head-1',
-      heads: HEADS,
-      log: () => {},
-    });
-    newMapSeen = pickAll(trial, extra).includes('sky');
+    newMapSeen = pickAll(base, extra, mulberry32(seed)).includes('sky');
   }
   assert(newMapSeen, 'new JSON map should be selectable');
 
-  let league = base;
-  const fixture = getPlayerFixture(league, 1);
-  const picked = assignMatchMap(league, fixture.id, extra);
+  const fixture = getPlayerFixture(base, 1);
+  const picked = assignMatchMap(base, fixture.id, extra, mulberry32(7));
   const loaded = parseLeagueSave(serializeLeague(picked.league));
   assertEqual(loaded, picked.league);
   assertEqual(loaded.lastMapId, picked.map.id);
@@ -568,13 +569,13 @@ test('saved league loads, resumes identically and falls back when storage is blo
   assertEqual(parseLeagueSave(serializeLeague(league)), league);
   const legacyNamed = cloneLeague(league);
   legacyNamed.teams = legacyNamed.teams.map((team) =>
-    team.isPlayer ? team : { ...team, name: 'Falcons' },
+    team.isPlayer ? team : { ...team, name: 'Şahinler' },
   );
   const migrated = parseLeagueSave(serializeLeague(legacyNamed));
   assertEqual(
     migrated.teams.filter((team) => !team.isPlayer)[0].name,
-    'Şahinler',
-    'old English bot names should be translated on load',
+    'Falcons',
+    'old Turkish bot names should be restored to English on load',
   );
   const oldData = new Map([['hornets.league', oldVersion]]);
   const oldStore = createLeagueStore({

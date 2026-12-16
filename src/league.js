@@ -23,26 +23,26 @@ export const TIERS = Object.freeze(['medium', 'hard', 'expert']);
 export const FALLBACK_TEAMS = Object.freeze({
   player: { name: 'Hornets' },
   bots: [
-    { name: 'Şahinler', tier: 'medium' },
-    { name: 'Kaplanlar', tier: 'medium' },
-    { name: 'Köpekbalıkları', tier: 'hard' },
-    { name: 'Kurtlar', tier: 'hard' },
-    { name: 'Ejderhalar', tier: 'hard' },
-    { name: 'Panterler', tier: 'expert' },
-    { name: 'Engerekler', tier: 'expert' },
+    { name: 'Falcons', tier: 'medium' },
+    { name: 'Tigers', tier: 'medium' },
+    { name: 'Sharks', tier: 'hard' },
+    { name: 'Wolves', tier: 'hard' },
+    { name: 'Dragons', tier: 'hard' },
+    { name: 'Panthers', tier: 'expert' },
+    { name: 'Vipers', tier: 'expert' },
   ],
 });
 
-// Saves written before the Turkish translation stored the old bot names. Rename
-// them on load so an in-progress season keeps its teams but speaks Turkish.
+// Older saves written during the Turkish translation stored Turkish bot names.
+// Rename them on load so an in-progress season keeps its teams with English names.
 const LEGACY_TEAM_NAMES = Object.freeze({
-  Falcons: 'Şahinler',
-  Tigers: 'Kaplanlar',
-  Sharks: 'Köpekbalıkları',
-  Wolves: 'Kurtlar',
-  Dragons: 'Ejderhalar',
-  Panthers: 'Panterler',
-  Vipers: 'Engerekler',
+  Şahinler: 'Falcons',
+  Kaplanlar: 'Tigers',
+  Köpekbalıkları: 'Sharks',
+  Kurtlar: 'Wolves',
+  Ejderhalar: 'Dragons',
+  Panterler: 'Panthers',
+  Engerekler: 'Vipers',
 });
 
 export const FALLBACK_MAPS = Object.freeze([
@@ -698,14 +698,14 @@ export function recordKnockoutResult(
   return next;
 }
 
-export function assignMatchMap(league, matchId, maps = FALLBACK_MAPS) {
+export function assignMatchMap(league, matchId, maps = FALLBACK_MAPS, random = Math.random) {
   const next = cloneLeague(league);
   const pool = normalizeLeagueMaps(maps);
   const candidates = pool.filter((map) => map.id !== next.lastMapId);
   const choices = candidates.length ? candidates : pool;
-  const roll = takeRandom(next);
+  const roll = typeof random === 'function' ? random() : Math.random();
   const map = {
-    ...choices[Math.min(choices.length - 1, Math.floor(roll * choices.length))],
+    ...choices[Math.min(choices.length - 1, Math.max(0, Math.floor(roll * choices.length)))],
   };
   next.lastMapId = map.id;
   const match =
