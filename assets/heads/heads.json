@@ -82,5 +82,19 @@
     "image": "sancak.png",
     "scale": 1,
     "offset": { "x": 0, "y": 0 }
+  },
+  {
+    "id": "hamit",
+    "name": "Hamit",
+    "image": "hamit.png",
+    "scale": 1,
+    "offset": { "x": 0, "y": 0 }
+  },
+  {
+    "id": "burak",
+    "name": "Burak",
+    "image": "burak.png",
+    "scale": 1,
+    "offset": { "x": 0, "y": 0 }
   }
 ]

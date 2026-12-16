@@ -553,8 +553,8 @@ device.
   the net; only shots fully below the bar can score.
 
 - **More heads + wider boot** ? added Caner, Korkut, Omer and Semih to
-  `assets/heads/heads.json`, followed by Abbas, Behlül, Hüseyin and Sancak
-  (12 heads total, compact scrollable picker on short phone
+  `assets/heads/heads.json`, followed by Abbas, Behlül, Hüseyin, Sancak, Hamit
+  and Burak (14 heads total, compact scrollable picker on short phone
   screens) and widened the kick foot hitbox (`footRadius` 24 desktop / 28
   mobile); hard bot reaction delay retuned to 14 ticks for the ladder.
 
