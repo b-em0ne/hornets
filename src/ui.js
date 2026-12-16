@@ -533,9 +533,11 @@ export function createUI({
     });
     table.append(tbody);
     wrap.append(table);
-    card.append(wrap);
 
-    card.append(makeEl('h3', 'league-results-title', `${view.round}. Hafta sonuçları`));
+    const layout = makeEl('div', 'league-table-layout');
+    const main = makeEl('div', 'league-table-main');
+    main.append(wrap);
+    main.append(makeEl('h3', 'league-results-title', `${view.round}. Hafta sonuçları`));
     const results = makeEl('div', 'league-results');
     for (const fixture of view.results) {
       const home = getTeam(league, fixture.homeId);
@@ -552,9 +554,9 @@ export function createUI({
       if (fixture.simulated) row.append(makeEl('span', 'league-result-sim', 'otomatik'));
       results.append(row);
     }
-    card.append(results);
+    main.append(results);
 
-    const actions = makeEl('div', 'button-row league-actions');
+    const actions = makeEl('div', 'button-row league-actions league-table-actions');
     const nextLabel =
       league.stage === LEAGUE_STAGES.LEAGUE
         ? 'Sonraki Hafta'
@@ -564,7 +566,11 @@ export function createUI({
     actions.append(leagueActionButton(nextLabel, 'next', true));
     if (view.allowSimulate) actions.append(leagueActionButton('Kalanı Simüle Et', 'simulate'));
     actions.append(leagueActionButton('Ana Menü', 'menu'));
-    card.append(actions);
+
+    const side = makeEl('div', 'league-table-side');
+    side.append(actions);
+    layout.append(main, side);
+    card.append(layout);
     return card;
   }
 
