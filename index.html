@@ -42,6 +42,14 @@
           </button>
         </div>
         <div class="pad pad-actions">
+          <button
+            class="touch-btn touch-super"
+            type="button"
+            data-action="superKick"
+            aria-label="Süper vuruş"
+          >
+            Süper
+          </button>
           <button class="touch-btn touch-jump" type="button" data-action="jump" aria-label="Zıpla">
             Zıpla
           </button>
@@ -73,7 +81,7 @@
         <div class="card">
           <p class="eyebrow">1v1 kafa futbolu</p>
           <h1 id="menu-title">Hornets</h1>
-          <p class="lede">
+          <p class="lede" id="menu-lede">
             Rakibinden daha fazla gol at. 90 saniye sonunda skor eşitse atılan ilk gol
             maçı kazanır.
           </p>
@@ -84,6 +92,13 @@
             <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Orta</button>
             <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Zor</button>
             <button class="chip" type="button" data-difficulty="expert" aria-pressed="false">Uzman</button>
+          </div>
+
+          <div class="difficulty" role="group" aria-label="Maç süresi">
+            <span class="difficulty-label">Maç süresi</span>
+            <button class="chip" type="button" data-match-seconds="40" aria-pressed="false">40 sn</button>
+            <button class="chip" type="button" data-match-seconds="60" aria-pressed="false">60 sn</button>
+            <button class="chip is-active" type="button" data-match-seconds="90" aria-pressed="true">90 sn</button>
           </div>
 
           <div class="difficulty" role="group" aria-label="Cihaz düzeni">
@@ -108,17 +123,17 @@
             Bota Karşı: 1. Oyuncusun. Bot aynı fizik ve kontrolleri kullanır.
           </p>
           <p class="menu-note mobile-only">
-            Bota Karşı: soldan hareket et, sağdan zıpla ve vur. Düzeni yukarıdan değiştir.
+            Bota Karşı: soldan hareket et, sağdan süper vuruş, zıpla ve vur. Düzeni yukarıdan değiştir.
           </p>
 
           <div class="controls desktop-only">
             <div class="controls-col">
               <h2>1. Oyuncu</h2>
-              <p><kbd>A</kbd><kbd>D</kbd> hareket &middot; <kbd>W</kbd> zıpla &middot; <kbd>Space</kbd> vur</p>
+              <p><kbd>A</kbd><kbd>D</kbd> hareket &middot; <kbd>W</kbd> zıpla &middot; <kbd>Space</kbd> vur &middot; <kbd>Q</kbd> süper</p>
             </div>
             <div class="controls-col">
               <h2>2. Oyuncu</h2>
-              <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> hareket &middot; <kbd>&uarr;</kbd> zıpla &middot; <kbd>Enter</kbd> vur</p>
+              <p><kbd>&larr;</kbd><kbd>&rarr;</kbd> hareket &middot; <kbd>&uarr;</kbd> zıpla &middot; <kbd>Enter</kbd> vur &middot; <kbd>Sağ Shift</kbd> süper</p>
             </div>
           </div>
         </div>
@@ -161,7 +176,7 @@
         <div class="card card-small">
           <p class="eyebrow">Online 1v1</p>
           <h2 id="join-title">Odaya Katıl</h2>
-          <p class="menu-note">Sunucunun 5 karakterlik oda kodunu gir.</p>
+          <p class="menu-note">Sunucunun 5 karakterlik oda kodunu gir. Süre ve saha sunucu tarafından belirlenir.</p>
           <input
             id="join-code"
             class="code-input"

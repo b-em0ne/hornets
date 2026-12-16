@@ -564,8 +564,37 @@ export function createRenderer(canvas, heads = []) {
     ctx.stroke();
   }
 
-  function drawPlayer(player, color, dark, head, shoeImage, injuredTicks = 0, injuredShoe = null) {
+  function drawSuperAura(player, ticksLeft) {
+    const total = Math.max(1, C.player.superKick.durationTicks);
+    const t = clamp(ticksLeft / total, 0, 1);
+    const r = C.player.radius + 10 + (1 - t) * 16;
+    ctx.save();
+    ctx.globalAlpha = 0.18 + 0.22 * t;
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, r + 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.55 + 0.4 * t;
+    ctx.strokeStyle = '#ffd23f';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlayer(
+    player,
+    color,
+    dark,
+    head,
+    shoeImage,
+    injuredTicks = 0,
+    injuredShoe = null,
+    superTicks = 0,
+  ) {
     const r = C.player.radius;
+    if (superTicks > 0) drawSuperAura(player, superTicks);
     drawShadow(player.x, player.y, r, G - r - player.y);
 
     let shoe = shoeImage;
@@ -580,6 +609,24 @@ export function createRenderer(canvas, heads = []) {
     if (!inFront) drawShoe(player, color, dark, shoe, tint);
     drawHead(player, color, dark, head);
     if (inFront) drawShoe(player, color, dark, shoe, tint);
+    if (superTicks > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(
+        player.foot.x,
+        player.foot.y,
+        C.player.footHalfWidth + 18,
+        C.player.footHalfHeight + 16,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
     if (injuredTicks > 0) drawEffectTimer(player, injuredTicks);
   }
 
@@ -662,6 +709,31 @@ export function createRenderer(canvas, heads = []) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       outlinedText(text, cx, badgeY + 1, '#ffffff', UI_INK, 6);
+    }
+
+    // Super-kick cooldown rings around each score badge.
+    const superTotal = Math.max(
+      1,
+      Math.round(C.player.superKick.cooldownSeconds * TPS),
+    );
+    for (let i = 0; i < 2; i += 1) {
+      const cx = i === 0 ? leftX : rightX;
+      const cooldown = Math.max(0, state.players?.[i]?.superKickCooldown || 0);
+      const ratio = clamp(1 - cooldown / superTotal, 0, 1);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(23, 33, 43, 0.18)';
+      ctx.beginPath();
+      ctx.arc(cx, badgeY, 33, 0, Math.PI * 2);
+      ctx.stroke();
+      if (ratio > 0) {
+        ctx.strokeStyle = ratio >= 1 ? UI_YELLOW : '#ff9f43';
+        ctx.beginPath();
+        ctx.arc(cx, badgeY, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Dark clock pill in the middle.
@@ -811,7 +883,17 @@ export function createRenderer(canvas, heads = []) {
       const pose = interpolatePlayer(prevP, p, t);
       if (mapEntities) pose.y = entityY(pose.y, C.player.radius);
       const injuryTicks = effectTicks(curr, 'injury', i);
-      drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe, injuryTicks, art.shoeInjured);
+      const superTicks = Math.max(0, pose.superKickTicks || 0);
+      drawPlayer(
+        pose,
+        colors[i][0],
+        colors[i][1],
+        head,
+        art.shoe,
+        injuryTicks,
+        art.shoeInjured,
+        superTicks,
+      );
     }
 
     // Menu and interlude screens show the pitch without a match HUD.

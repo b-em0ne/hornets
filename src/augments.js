@@ -166,7 +166,7 @@ export function stepAugments(state) {
   return next;
 }
 
-// Input rules derived from active effects (currently Injury blocks kick).
+// Input rules derived from active effects (currently Injury blocks kick and super kick).
 export function applyAugmentInputRules(state, inputs) {
   if (!state.augments?.effects?.length) return inputs;
   let changed = false;
@@ -175,9 +175,9 @@ export function applyAugmentInputRules(state, inputs) {
     for (const effect of state.augments.effects) {
       if (effect.target !== playerIndex || effect.ticksLeft <= 0) continue;
       const augment = AUGMENT_BY_ID[effect.augmentId];
-      if (!augment?.blocks || !input.kick) continue;
-      if (augment.blocks.includes('kick') && nextInput.kick) {
-        nextInput = { ...nextInput, kick: false };
+      if (!augment?.blocks || (!input.kick && !input.superKick)) continue;
+      if (augment.blocks.includes('kick') && (nextInput.kick || nextInput.superKick)) {
+        nextInput = { ...nextInput, kick: false, superKick: false };
         changed = true;
       }
     }

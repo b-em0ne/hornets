@@ -32,7 +32,13 @@ const BALL_MAX_X = W + DEPTH - C.ball.radius;
 const BALL_MIN_Y = C.field.ceilingY + C.ball.radius;
 const BALL_MAX_Y = G - C.ball.radius;
 
-const EMPTY_INPUT = Object.freeze({ left: false, right: false, jump: false, kick: false });
+const EMPTY_INPUT = Object.freeze({
+  left: false,
+  right: false,
+  jump: false,
+  kick: false,
+  superKick: false,
+});
 
 // Static collision geometry for the ball. The goal mouths are openings in the
 // side walls; each pocket is a three-sided box behind the goal line.
@@ -54,6 +60,7 @@ export function sanitizeInput(input) {
     right: src.right === true,
     jump: src.jump === true,
     kick: src.kick === true,
+    superKick: src.superKick === true,
   };
 }
 
@@ -192,12 +199,28 @@ function updatePlayer(player, rawInput) {
   }
 
   const kickPressed = input.kick && !player.prevInput.kick;
-  if (!input.kick) player.kickHeld = false;
-  if (kickPressed && player.kickCooldown <= 0) {
+  const superPressed = input.superKick && !player.prevInput.superKick;
+  if (!input.kick && !input.superKick) player.kickHeld = false;
+  if (
+    superPressed &&
+    player.kickCooldown <= 0 &&
+    (player.superKickCooldown || 0) <= 0
+  ) {
     player.kickHeld = true;
     player.kickTicks = 0;
     player.kickCooldown = k.kick.durationTicks + k.kick.cooldownTicks;
     player.kickConnected = false;
+    player.superKickTicks = k.superKick.durationTicks;
+    player.superKickCooldown = Math.max(
+      1,
+      Math.round(k.superKick.cooldownSeconds * C.loop.ticksPerSecond),
+    );
+  } else if (kickPressed && player.kickCooldown <= 0) {
+    player.kickHeld = true;
+    player.kickTicks = 0;
+    player.kickCooldown = k.kick.durationTicks + k.kick.cooldownTicks;
+    player.kickConnected = false;
+    player.superKickTicks = 0;
   }
 
   const startX = player.x;
@@ -460,7 +483,13 @@ function kickHitboxPoints(player, k) {
 function tryKick(ball, player, contacts) {
   if (!player.foot.active || player.kickConnected) return false;
   const k = C.player.kick;
-  const reach = C.ball.radius + C.player.footRadius + k.reachBonus;
+  const isSuper = (player.superKickTicks || 0) > 0;
+  const superKick = C.player.superKick;
+  const reach =
+    C.ball.radius +
+    C.player.footRadius +
+    k.reachBonus +
+    (isSuper ? superKick.reachBonus : 0);
   const mobileKick = C.mobileProfile;
 
   let dx = ball.x - player.foot.x;
@@ -486,8 +515,9 @@ function tryKick(ball, player, contacts) {
   }
 
   if (mobileKick) {
-    let vx = player.facing * k.kickPowerX + player.vx * k.playerVelocityInfluence;
-    let vy = -k.kickPowerY + player.vy * k.playerVelocityInfluence;
+    const multiplier = isSuper ? superKick.powerMultiplier : 1;
+    let vx = player.facing * k.kickPowerX * multiplier + player.vx * k.playerVelocityInfluence;
+    let vy = -k.kickPowerY * multiplier + player.vy * k.playerVelocityInfluence;
     if (ball.y > player.foot.y) {
       // A bit more lift when the ball is below the foot.
       const below = clamp(
@@ -495,7 +525,7 @@ function tryKick(ball, player, contacts) {
         0,
         1,
       );
-      vy -= k.kickLiftBonus * below;
+      vy -= k.kickLiftBonus * below * multiplier;
     }
     ball.vx = vx;
     ball.vy = vy;
@@ -508,8 +538,9 @@ function tryKick(ball, player, contacts) {
     vx /= len;
     vy /= len;
 
-    ball.vx = vx * k.power + player.vx * k.playerVelocityInfluence;
-    ball.vy = vy * k.power + player.vy * k.playerVelocityInfluence;
+    const power = k.power * (isSuper ? superKick.powerMultiplier : 1);
+    ball.vx = vx * power + player.vx * k.playerVelocityInfluence;
+    ball.vy = vy * power + player.vy * k.playerVelocityInfluence;
   }
   clampSpeed(ball, C.ball.maxSpeed);
   player.kickConnected = true;
@@ -691,6 +722,8 @@ export function stepPhysics(state, inputs) {
 
   for (const player of players) {
     if (player.kickCooldown > 0) player.kickCooldown -= 1;
+    if (player.superKickCooldown > 0) player.superKickCooldown -= 1;
+    if (player.superKickTicks > 0) player.superKickTicks -= 1;
   }
 
   const augments =

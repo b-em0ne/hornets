@@ -17,7 +17,13 @@ export const PHASES = Object.freeze({
 const W = CONFIG.world.width;
 const G = CONFIG.field.groundY;
 
-const INPUT_IDLE = Object.freeze({ left: false, right: false, jump: false, kick: false });
+const INPUT_IDLE = Object.freeze({
+  left: false,
+  right: false,
+  jump: false,
+  kick: false,
+  superKick: false,
+});
 
 export function createPlayer(index, head = DEFAULT_HEAD_ID, headTint = null) {
   const facing = index === 0 ? 1 : -1;
@@ -37,6 +43,8 @@ export function createPlayer(index, head = DEFAULT_HEAD_ID, headTint = null) {
     kickCooldown: 0,
     kickHeld: false,
     kickConnected: true,
+    superKickTicks: 0,
+    superKickCooldown: 0,
     foot: {
       x: x + facing * CONFIG.player.footForwardOffset,
       y: y + CONFIG.player.footRestY,
@@ -100,6 +108,7 @@ export function createMatchState(options = {}) {
 
 export function kickoffState(state) {
   const augments = resetAugments(state.augments);
+  const previous = Array.isArray(state.players) ? state.players : [];
   return {
     ...state,
     phase: PHASES.KICKOFF,
@@ -108,18 +117,18 @@ export function kickoffState(state) {
     barrierLayout: state.barrierLocked
       ? state.barrierLayout
       : pickBarrierLayout(augments.rng, state.barrierLayout),
-    players: [
-      createPlayer(
-        0,
-        state.players?.[0]?.head || DEFAULT_HEAD_ID,
-        state.players?.[0]?.headTint || null,
-      ),
-      createPlayer(
-        1,
-        state.players?.[1]?.head || DEFAULT_HEAD_ID,
-        state.players?.[1]?.headTint || null,
-      ),
-    ],
+    players: [0, 1].map((index) => {
+      const prior = previous[index];
+      const player = createPlayer(
+        index,
+        prior?.head || DEFAULT_HEAD_ID,
+        prior?.headTint || null,
+      );
+      return {
+        ...player,
+        superKickCooldown: Math.max(0, Math.round(prior?.superKickCooldown || 0)),
+      };
+    }),
     ball: createBall(),
     augments,
     events: [],

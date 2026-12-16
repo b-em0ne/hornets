@@ -1,5 +1,5 @@
 import { CONFIG } from '../src/config.js';
-import { advance, createMatch } from '../src/game.js';
+import { advance, createMatch, TIMING } from '../src/game.js';
 import { footPose, stepPhysics } from '../src/physics.js';
 import { test, assert, assertClose, assertEqual } from './harness.js';
 
@@ -122,4 +122,83 @@ test('injured player holding kick keeps shoe down', () => {
   assertEqual(state.players[0].foot.swing, 0, 'injured shoe moved');
   assertEqual(state.players[0].kickHeld, false);
   assertEqual(state.players[0].kickTicks, 0);
+});
+
+test('super kick launches harder and respects its 20 second cooldown', () => {
+  const ballX = 575;
+  const ballY = G - PR - 8;
+  const superCfg = C.player.superKick;
+  assertEqual(superCfg.cooldownSeconds, 20, 'super kick cooldown');
+
+  let normal = step(playing(ballX, ballY), { ...IDLE, kick: true }, C.player.kick.swingTicks);
+  const normalSpeed = Math.hypot(normal.ball.vx, normal.ball.vy);
+  assert(normalSpeed > 100, 'normal kick should launch the ball');
+
+  let state = step(
+    playing(ballX, ballY),
+    { ...IDLE, superKick: true },
+    C.player.kick.swingTicks,
+  );
+  const superSpeed = Math.hypot(state.ball.vx, state.ball.vy);
+  assert(superSpeed > normalSpeed * 1.2, 'super kick should launch the ball harder');
+  const cooldownTicks = Math.round(superCfg.cooldownSeconds * C.loop.ticksPerSecond);
+  assert(
+    state.players[0].superKickCooldown > 0 &&
+      state.players[0].superKickCooldown <= cooldownTicks,
+    'super cooldown should start at 20 seconds',
+  );
+
+  // Wait out only the normal kick cooldown, then try super again while the
+  // 20 second cooldown is still running.
+  const shortWait = C.player.kick.durationTicks + C.player.kick.cooldownTicks + 2;
+  state = step(state, IDLE, shortWait);
+  assert(state.players[0].kickCooldown <= 0, 'normal swing cooldown should be ready');
+  assert(state.players[0].superKickCooldown > 0, 'super cooldown should still run');
+  state = {
+    ...state,
+    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0 },
+  };
+  state = step(state, { ...IDLE, superKick: true }, C.player.kick.swingTicks);
+  assertEqual(state.ball.vx, 0, 'super kick was reused during cooldown');
+  assertEqual(state.players[0].superKickTicks, 0, 'super aura should not start on cooldown');
+
+  state = step(state, IDLE, state.players[0].superKickCooldown + 2);
+  assert(state.players[0].superKickCooldown <= 0, 'super cooldown did not finish');
+  state = {
+    ...state,
+    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0 },
+  };
+  state = step(state, { ...IDLE, superKick: true }, C.player.kick.swingTicks);
+  assert(state.ball.vx > 100, 'super kick should work again after cooldown');
+});
+
+test('super kick is blocked while injured and keeps cooling down through kickoff', () => {
+  let state = step(
+    playing(575, G - PR - 8),
+    { ...IDLE, superKick: true },
+    2,
+  );
+  const cooldown = state.players[0].superKickCooldown;
+  assert(cooldown > 0, 'super kick should start its cooldown');
+  state = { ...state, ball: { ...state.ball, x: -1, y: G - 80, vx: 0, vy: 0 } };
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'goal', 'goal phase');
+  for (let i = 0; i < TIMING.goalPauseTicks + 1; i += 1) state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'kickoff', 'kickoff after goal');
+  assert(
+    state.players[0].superKickCooldown > 0 &&
+      state.players[0].superKickCooldown <= cooldown,
+    'super cooldown should survive kickoff',
+  );
+
+  state = {
+    ...playing(575, G - PR - 8),
+    augments: {
+      ...playing().augments,
+      effects: [{ augmentId: 'injury', target: 0, ticksLeft: 600 }],
+    },
+  };
+  state = advance(state, [{ ...IDLE, superKick: true }, { ...IDLE }]);
+  assertEqual(state.players[0].superKickCooldown, 0, 'injured player used super kick');
+  assertEqual(state.players[0].foot.swing, 0, 'injured super kick moved the shoe');
 });

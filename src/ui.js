@@ -15,6 +15,7 @@ export function createUI({
   onMenu,
   onChooseDevice,
   onPickDifficulty,
+  onPickMatchSeconds,
   onPickHead,
   onBack,
   onConfirmHeads,
@@ -73,6 +74,8 @@ export function createUI({
   const endScore = document.getElementById('end-score');
   const endNote = document.getElementById('end-note');
   const difficultyButtons = [...document.querySelectorAll('.chip[data-difficulty]')];
+  const matchSecondsButtons = [...document.querySelectorAll('.chip[data-match-seconds]')];
+  const menuLede = document.getElementById('menu-lede');
   // Only real buttons: main.js mirrors the active layout onto <body
   // data-device>, which would otherwise also match and turn every click into
   // a layout switch that overwrote the chosen chip.
@@ -236,6 +239,21 @@ export function createUI({
     if (onPickDifficulty) onPickDifficulty(value);
   }
 
+  function selectMatchSeconds(value) {
+    const seconds = Number(value);
+    for (const button of matchSecondsButtons) {
+      const active = Number(button.dataset.matchSeconds) === seconds;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    if (menuLede) {
+      menuLede.textContent =
+        `Rakibinden daha fazla gol at. ${seconds} saniye sonunda skor eşitse ` +
+        'atılan ilk gol maçı kazanır.';
+    }
+    if (onPickMatchSeconds) onPickMatchSeconds(seconds);
+  }
+
   function setDevice(value) {
     const current = value === 'mobile' ? 'mobile' : 'desktop';
     for (const button of deviceButtons) {
@@ -250,6 +268,10 @@ export function createUI({
 
   for (const button of difficultyButtons) {
     button.addEventListener('click', () => selectDifficulty(button.dataset.difficulty));
+  }
+
+  for (const button of matchSecondsButtons) {
+    button.addEventListener('click', () => selectMatchSeconds(button.dataset.matchSeconds));
   }
 
   for (const button of deviceButtons) {
@@ -286,6 +308,11 @@ export function createUI({
   mapBackBtn.addEventListener('click', onMapBack);
   mapStartBtn.addEventListener('click', onConfirmMap);
   leagueViewEl.addEventListener('click', (event) => {
+    const timeButton = event.target.closest('button[data-league-seconds]');
+    if (timeButton) {
+      onPickMatchSeconds(Number(timeButton.dataset.leagueSeconds));
+      return;
+    }
     const button = event.target.closest('button[data-league-action]');
     if (!button) return;
     onLeagueAction(button.dataset.leagueAction, button.dataset.leagueArg || null);
@@ -439,6 +466,22 @@ export function createUI({
     card.append(fixture);
     if (view.map) {
       card.append(makeEl('p', 'league-map', `Saha: ${view.map.name}`));
+    }
+    if (view.matchSeconds) {
+      const timeRow = makeEl('div', 'league-time-row');
+      timeRow.setAttribute('role', 'group');
+      timeRow.setAttribute('aria-label', 'Maç süresi');
+      timeRow.append(makeEl('span', 'league-time-label', 'Süre:'));
+      for (const seconds of view.matchOptions || CONFIG.match.durationOptions) {
+        const button = makeEl('button', 'chip league-time-chip', `${seconds} sn`);
+        button.type = 'button';
+        const active = Number(view.matchSeconds) === Number(seconds);
+        button.classList.toggle('is-active', active);
+        button.dataset.leagueSeconds = String(seconds);
+        button.setAttribute('aria-pressed', String(active));
+        timeRow.append(button);
+      }
+      card.append(timeRow);
     }
     if (view.note) card.append(makeEl('p', 'menu-note league-note', view.note));
     const actions = makeEl('div', 'button-row league-actions');
@@ -834,6 +877,7 @@ export function createUI({
     setLeague,
     setLeagueMenu,
     selectDifficulty,
+    selectMatchSeconds,
     getDifficulty: () => difficulty,
   };
 }

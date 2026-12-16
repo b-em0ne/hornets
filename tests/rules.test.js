@@ -1,4 +1,5 @@
 import { CONFIG } from '../src/config.js';
+import { normalizeMatchSeconds } from '../src/config.js';
 import { advance, createMatch, pauseMatch, resumeMatch, TIMING } from '../src/game.js';
 import { test, assert, assertEqual } from './harness.js';
 
@@ -31,6 +32,21 @@ test('configuration produces a 90 second match', () => {
   assertEqual(state.phase, 'menu', 'a new match starts in the menu');
   assertEqual(state.score, [0, 0], 'score starts level');
   assertEqual(state.clockTicks, TIMING.durationTicks, 'clock starts full');
+});
+
+test('match duration options select 40, 60 or 90 seconds', () => {
+  assertEqual(CONFIG.match.durationOptions, [40, 60, 90], 'duration options');
+  for (const seconds of CONFIG.match.durationOptions) {
+    assertEqual(normalizeMatchSeconds(seconds), seconds);
+    assertEqual(normalizeMatchSeconds(String(seconds)), seconds);
+    const state = createMatch({
+      phase: 'kickoff',
+      durationTicks: seconds * CONFIG.loop.ticksPerSecond,
+    });
+    assertEqual(state.clockTicks, seconds * CONFIG.loop.ticksPerSecond, `${seconds}s clock`);
+  }
+  assertEqual(normalizeMatchSeconds(30), CONFIG.match.durationSeconds, 'invalid fallback');
+  assertEqual(normalizeMatchSeconds('nope'), CONFIG.match.durationSeconds, 'NaN fallback');
 });
 
 test('kickoff countdown hands over to play', () => {

@@ -100,6 +100,12 @@ export const CONFIG = {
       reachBonus: MOBILE_PROFILE ? 8 : 5,
       playerVelocityInfluence: 0.25,
     },
+    superKick: {
+      cooldownSeconds: 20,
+      durationTicks: 20,
+      powerMultiplier: 1.5,
+      reachBonus: 22,
+    },
   },
 
   ball: {
@@ -129,6 +135,7 @@ export const CONFIG = {
 
   match: {
     durationSeconds: 90,
+    durationOptions: [40, 60, 90],
     kickoffSeconds: 1.2,
     goalPauseSeconds: 1.8,
     goldenGoal: true,
@@ -308,3 +315,8 @@ export const CONFIG = {
     },
   },
 };
+
+export function normalizeMatchSeconds(value, fallback = CONFIG.match.durationSeconds) {
+  const seconds = Number(value);
+  return CONFIG.match.durationOptions.includes(seconds) ? seconds : fallback;
+}

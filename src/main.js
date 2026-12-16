@@ -1,5 +1,5 @@
 // Bootstrap: wires canvas, input, rules, loop and overlay together.
-import { CONFIG, TITLE } from './config.js';
+import { CONFIG, TITLE, normalizeMatchSeconds } from './config.js';
 import { createBot } from './bot.js';
 import { loadBarrierLayouts } from './barriers.js';
 import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
@@ -35,7 +35,14 @@ import { createUI } from './ui.js';
 const STORAGE_KEY = 'hornets.device';
 const HEADS_STORAGE_KEY = 'hornets.heads';
 const DIFFICULTY_STORAGE_KEY = 'hornets.difficulty';
-const IDLE_INPUT = { left: false, right: false, jump: false, kick: false };
+const MATCH_SECONDS_STORAGE_KEY = 'hornets.matchSeconds';
+const IDLE_INPUT = {
+  left: false,
+  right: false,
+  jump: false,
+  kick: false,
+  superKick: false,
+};
 const SNAPSHOT_MS = 1000 / CONFIG.online.snapshotHz;
 const SNAPSHOT_EVERY_TICKS = Math.max(
   1,
@@ -102,6 +109,16 @@ function storedDifficulty() {
   return CONFIG.bot.defaultDifficulty;
 }
 
+function storedMatchSeconds() {
+  try {
+    const value = localStorage.getItem(MATCH_SECONDS_STORAGE_KEY);
+    if (value !== null) return normalizeMatchSeconds(value);
+  } catch {
+    // Private mode: default duration.
+  }
+  return CONFIG.match.durationSeconds;
+}
+
 function rememberDifficulty(value) {
   if (!CONFIG.bot.difficulties[value]) return;
   lastDifficulty = value;
@@ -112,10 +129,26 @@ function rememberDifficulty(value) {
   }
 }
 
+function rememberMatchSeconds(value) {
+  const seconds = normalizeMatchSeconds(value, matchSeconds);
+  const changed = seconds !== matchSeconds;
+  matchSeconds = seconds;
+  try {
+    localStorage.setItem(MATCH_SECONDS_STORAGE_KEY, String(seconds));
+  } catch {
+    // Private mode: the choice simply is not remembered.
+  }
+  if (changed && leagueScreen === 'fixture' && league) {
+    prepareLeagueFixture();
+  }
+}
+
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
 const touch = createTouchInput(document.getElementById('touch-controls'));
+const touchSuperBtn = document.querySelector('.touch-super');
+let lastSuperButtonState = '';
 
 document.title = TITLE;
 document.getElementById('menu-title').textContent = TITLE;
@@ -135,6 +168,8 @@ let mapScreen = false;
 let lastMap = MOBILE_MAPS[mapPick]?.id || DEFAULT_MAP_ID;
 let ready = [false, false];
 let matchCount = 0;
+let matchSeconds = storedMatchSeconds();
+let onlineMatchSeconds = matchSeconds;
 let pausedForPortrait = false;
 let leagueScreen = null;
 let leagueView = null;
@@ -154,6 +189,7 @@ let guestLastSeq = -1;
 let remoteInput = { ...IDLE_INPUT };
 let remoteJumpLatch = false;
 let remoteKickLatch = false;
+let remoteSuperLatch = false;
 let lastSentGuestInput = null;
 let rematchVotes = { host: false, guest: false };
 
@@ -189,6 +225,7 @@ const ui = createUI({
   onMenu: toMenu,
   onChooseDevice: chooseDevice,
   onPickDifficulty: rememberDifficulty,
+  onPickMatchSeconds: rememberMatchSeconds,
   onPickHead: (playerIndex, headIndex) => {
     if (!pickMode) return;
     const player = pickMode === 'local' ? playerIndex : 0;
@@ -263,8 +300,10 @@ function resetOnlineState() {
   remoteInput = { ...IDLE_INPUT };
   remoteJumpLatch = false;
   remoteKickLatch = false;
+  remoteSuperLatch = false;
   lastSentGuestInput = null;
   rematchVotes = { host: false, guest: false };
+  onlineMatchSeconds = matchSeconds;
   ui.setJoinError('');
   updateOnlineHud();
 }
@@ -332,13 +371,13 @@ function createOnlineRoom() {
     kind: 'online',
     title: 'Oda Kur',
     code: null,
-    status: 'Oda kodu ayrılıyor...',
+    status: `Oda kodu ayrılıyor... (${matchSeconds} sn)`,
     cancelLabel: 'İptal',
   };
   ui.setOnline(onlineScreen);
   updateOnlineHud();
   sync();
-  online.createRoom(myHeadId());
+  online.createRoom(myHeadId(), matchSeconds);
 }
 
 function handleRoomCode(code) {
@@ -347,24 +386,28 @@ function handleRoomCode(code) {
   showOnline({
     title: 'Oda Hazır',
     code,
-    status: 'Bu kodu rakibinle paylaş. Katılması bekleniyor...',
+    status: `Bu kodu rakibinle paylaş (${onlineMatchSeconds} sn). Katılması bekleniyor...`,
     cancelLabel: 'İptal',
   });
 }
 
 function handleOnlineReady(info) {
+  onlineMatchSeconds = normalizeMatchSeconds(
+    info?.seconds,
+    onlineRole === 'host' ? matchSeconds : CONFIG.match.durationSeconds,
+  );
   if (info.role === 'host') {
     const hostHead = validHeadId(myHeadId());
     const guestHead = validHeadId(info.head);
     onlineRole = 'host';
-    startOnlineMatch([hostHead, guestHead], true, lastMap);
+    startOnlineMatch([hostHead, guestHead], true, lastMap, onlineMatchSeconds);
   } else {
     onlineRole = 'guest';
     onlineScreen = {
       kind: 'online',
       title: 'Bağlandı',
       code: onlineCode,
-      status: 'Bağlandı! Sunucunun maçı başlatması bekleniyor...',
+      status: `Bağlandı! Sunucunun maçı başlatması bekleniyor... (${onlineMatchSeconds} sn)`,
       cancelLabel: 'Ayrıl',
     };
     ui.setOnline(onlineScreen);
@@ -440,11 +483,13 @@ function handlePing(ms) {
 function handleRemoteInput(input) {
   if (input.jump && !remoteInput.jump) remoteJumpLatch = true;
   if (input.kick && !remoteInput.kick) remoteKickLatch = true;
+  if (input.superKick && !remoteInput.superKick) remoteSuperLatch = true;
   remoteInput = {
     left: Boolean(input.left),
     right: Boolean(input.right),
     jump: Boolean(input.jump),
     kick: Boolean(input.kick),
+    superKick: Boolean(input.superKick),
   };
 }
 
@@ -454,9 +499,11 @@ function consumeRemoteInput() {
     right: remoteInput.right,
     jump: remoteInput.jump || remoteJumpLatch,
     kick: remoteInput.kick || remoteKickLatch,
+    superKick: remoteInput.superKick || remoteSuperLatch,
   };
   remoteJumpLatch = false;
   remoteKickLatch = false;
+  remoteSuperLatch = false;
   return input;
 }
 
@@ -467,6 +514,7 @@ function sendGuestInput(input, force = false) {
     right: Boolean(input.right),
     jump: Boolean(input.jump),
     kick: Boolean(input.kick),
+    superKick: Boolean(input.superKick),
   };
   if (
     !force &&
@@ -474,7 +522,8 @@ function sendGuestInput(input, force = false) {
     next.left === lastSentGuestInput.left &&
     next.right === lastSentGuestInput.right &&
     next.jump === lastSentGuestInput.jump &&
-    next.kick === lastSentGuestInput.kick
+    next.kick === lastSentGuestInput.kick &&
+    next.superKick === lastSentGuestInput.superKick
   ) {
     return;
   }
@@ -488,11 +537,16 @@ function sendHostSnapshot() {
   online.sendSnapshot(hostSnapshotSeq, curr);
 }
 
-function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
+function startOnlineMatch(headIds, freshSession, mapId = lastMap, seconds = onlineMatchSeconds) {
   if (freshSession) {
     hostSnapshotSeq = 0;
     snapshotTicks = 0;
   }
+  onlineMatchSeconds = normalizeMatchSeconds(seconds, matchSeconds);
+  const durationTicks = Math.max(
+    1,
+    Math.round(onlineMatchSeconds * CONFIG.loop.ticksPerSecond),
+  );
   leagueScreen = null;
   leagueView = null;
   leagueMatch = null;
@@ -509,6 +563,7 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
     heads: headIds,
     map: lastMap,
     seed: (matchCount * 2654435761) >>> 0,
+    durationTicks,
   });
   pausedForPortrait = false;
   guestInMatch = false;
@@ -518,6 +573,7 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
   remoteInput = { ...IDLE_INPUT };
   remoteJumpLatch = false;
   remoteKickLatch = false;
+  remoteSuperLatch = false;
   lastSentGuestInput = null;
   input.clear();
   touch.clear();
@@ -570,7 +626,7 @@ function maybeStartOnlineRematch() {
     curr.players?.[1]?.head || DEFAULT_HEAD_ID,
   ];
   rematchVotes = { host: false, guest: false };
-  startOnlineMatch(headIds, false, curr.map || lastMap);
+  startOnlineMatch(headIds, false, curr.map || lastMap, onlineMatchSeconds);
 }
 
 function handleRemoteRematch() {
@@ -885,6 +941,8 @@ function prepareLeagueFixture() {
     league,
     match,
     map,
+    matchSeconds,
+    matchOptions: CONFIG.match.durationOptions,
     allowSimulate: isPlayerOutOfTitleRace(league),
     note,
   });
@@ -1011,7 +1069,7 @@ function startLeagueMatch() {
   const seed = hashString(`${league.seed}:${match.id}`);
   const durationTicks = Math.max(
     1,
-    Math.round(CONFIG.league.leagueMatchSeconds * CONFIG.loop.ticksPerSecond),
+    Math.round(matchSeconds * CONFIG.loop.ticksPerSecond),
   );
   const goldenGoalLimitTicks = knockout
     ? Math.max(
@@ -1203,7 +1261,24 @@ function leagueMatchInfo() {
   return { note, opponent, knockout: leagueMatch.kind !== 'league' };
 }
 
+function updateSuperButton() {
+  if (!touchSuperBtn) return;
+  const localIndex = onlineRole === 'guest' ? 1 : 0;
+  const cooldown = Math.max(0, curr.players?.[localIndex]?.superKickCooldown || 0);
+  const seconds = Math.ceil(cooldown / CONFIG.loop.ticksPerSecond);
+  const stateKey = `${seconds}:${curr.phase}`;
+  if (stateKey === lastSuperButtonState) return;
+  lastSuperButtonState = stateKey;
+  touchSuperBtn.textContent = seconds > 0 ? `${seconds}s` : 'Süper';
+  touchSuperBtn.classList.toggle('is-cooling', seconds > 0);
+  touchSuperBtn.setAttribute(
+    'aria-label',
+    seconds > 0 ? `Süper vuruş, ${seconds} saniye bekliyor` : 'Süper vuruş',
+  );
+}
+
 function sync() {
+  updateSuperButton();
   const screen = screenFor();
   document.body.classList.toggle('is-playing', screen === null && device === 'mobile');
   if (screen === currentScreen) return;
@@ -1244,6 +1319,10 @@ function startMatch(
     heads: lastHeads || undefined,
     map: lastMap,
     seed: (matchCount * 2654435761) >>> 0,
+    durationTicks: Math.max(
+      1,
+      Math.round(matchSeconds * CONFIG.loop.ticksPerSecond),
+    ),
   });
   bot =
     mode === 'bot'
@@ -1331,6 +1410,7 @@ function readInputs() {
     right: inputs[0].right || t.right,
     jump: inputs[0].jump || t.jump,
     kick: inputs[0].kick || t.kick,
+    superKick: inputs[0].superKick || t.superKick,
   };
   return inputs;
 }
@@ -1560,6 +1640,7 @@ const loop = createLoop({
 
 ui.setDevice(device || detected);
 ui.selectDifficulty(lastDifficulty);
+ui.selectMatchSeconds(matchSeconds);
 refreshLeagueMenu();
 sync();
 updateOrientation();

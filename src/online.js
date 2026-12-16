@@ -1,6 +1,6 @@
 // PeerJS (WebRTC) room transport. No game server: public PeerJS signaling is
 // used only to introduce the two browsers; gameplay goes browser-to-browser.
-import { CONFIG } from './config.js';
+import { CONFIG, normalizeMatchSeconds } from './config.js';
 
 const NET = CONFIG.online;
 const VERSION = NET.protocolVersion;
@@ -33,6 +33,7 @@ function cleanInput(input) {
     right: Boolean(input?.right),
     jump: Boolean(input?.jump),
     kick: Boolean(input?.kick),
+    superKick: Boolean(input?.superKick),
   };
 }
 
@@ -41,6 +42,7 @@ export function createOnline(handlers = {}) {
   let role = null;
   let code = null;
   let ownHead = null;
+  let ownSeconds = CONFIG.match.durationSeconds;
   let peer = null;
   let conn = null;
   let ready = false;
@@ -149,8 +151,8 @@ export function createOnline(handlers = {}) {
           return;
         }
         ownHead = ownHead || 'metin';
-        send({ t: 'welcome', v: VERSION, head: ownHead, code });
-        markReady({ role: 'host', head: data.head || null });
+        send({ t: 'welcome', v: VERSION, head: ownHead, code, seconds: ownSeconds });
+        markReady({ role: 'host', head: data.head || null, seconds: ownSeconds });
         return;
       }
       case 'welcome': {
@@ -162,7 +164,11 @@ export function createOnline(handlers = {}) {
           );
           return;
         }
-        markReady({ role: 'guest', head: data.head || null });
+        markReady({
+          role: 'guest',
+          head: data.head || null,
+          seconds: normalizeMatchSeconds(data.seconds),
+        });
         return;
       }
       case 'error': {
@@ -259,10 +265,11 @@ export function createOnline(handlers = {}) {
     else incoming.on('open', reject);
   }
 
-  function createRoom(head) {
+  function createRoom(head, seconds = CONFIG.match.durationSeconds) {
     teardown();
     role = 'host';
     ownHead = head || null;
+    ownSeconds = normalizeMatchSeconds(seconds);
     code = null;
     lastSnapshotSeq = -1;
     pingMs = null;
@@ -403,6 +410,7 @@ export function createOnline(handlers = {}) {
     role = null;
     code = null;
     ownHead = null;
+    ownSeconds = CONFIG.match.durationSeconds;
     lastSnapshotSeq = -1;
     pingMs = null;
   }
