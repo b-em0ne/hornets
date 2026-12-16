@@ -5,6 +5,26 @@ import { loadBarrierLayouts } from './barriers.js';
 import { advance, createMatch, pauseMatch, resumeMatch } from './game.js';
 import { DEFAULT_HEAD_ID, loadHeads } from './heads.js';
 import { createKeyboardInput } from './input.js';
+import {
+  LEAGUE_STAGES,
+  PLAYER_TEAM_ID,
+  advanceLeagueRound,
+  assignMatchMap,
+  createLeague,
+  createLeagueStore,
+  getLeagueMatch,
+  getNextPlayerMatch,
+  getPlayerTeam,
+  getRoundFixtures,
+  getTeam,
+  isPlayerOutOfTitleRace,
+  isRoundComplete,
+  loadLeagueMaps,
+  loadLeagueTeams,
+  recordPlayerResult,
+  simulateRest,
+  simulateRoundRest,
+} from './league.js';
 import { createLoop } from './loop.js';
 import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { createOnline, isValidCode, normalizeCode } from './online.js';
@@ -23,6 +43,9 @@ const SNAPSHOT_EVERY_TICKS = Math.max(
 );
 const heads = await loadHeads();
 await loadBarrierLayouts();
+const [leagueTeams, leagueMaps] = await Promise.all([loadLeagueTeams(), loadLeagueMaps()]);
+const leagueStore = createLeagueStore();
+let league = leagueStore.load();
 
 function detectDevice() {
   const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
@@ -113,6 +136,10 @@ let lastMap = MOBILE_MAPS[mapPick]?.id || DEFAULT_MAP_ID;
 let ready = [false, false];
 let matchCount = 0;
 let pausedForPortrait = false;
+let leagueScreen = null;
+let leagueView = null;
+let leagueMatch = null;
+let leaguePenalty = null;
 
 let online = null;
 let onlineRole = null;
@@ -183,6 +210,7 @@ const ui = createUI({
   },
   onMapBack: backFromMap,
   onConfirmMap: confirmMap,
+  onLeagueAction: handleLeagueAction,
   heads,
   maps: MOBILE_MAPS,
 });
@@ -385,6 +413,10 @@ function handleOnlineDisconnected(message) {
   curr = createMatch();
   pickMode = null;
   pausedForPortrait = false;
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
   releaseInputs();
   onlineScreen = {
     kind: 'online',
@@ -461,6 +493,10 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap) {
     hostSnapshotSeq = 0;
     snapshotTicks = 0;
   }
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
   lastMode = 'online';
   lastHeads = headIds;
   lastMap = mapId || lastMap || DEFAULT_MAP_ID;
@@ -549,6 +585,10 @@ function handleRemoteRematch() {
 }
 
 function requestRematch() {
+  if (leagueMatch) {
+    finishLeagueMatch();
+    return;
+  }
   if (onlineRole === 'host' || onlineRole === 'guest') {
     if (curr.mode !== 'online' || curr.phase !== 'gameover') return;
     if (onlineRole === 'host') rematchVotes.host = true;
@@ -629,6 +669,10 @@ function openHeads(mode, difficulty = lastDifficulty) {
   pickDifficulty = difficulty;
   mapScreen = false;
   ready = [false, false];
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
   input.clear();
   touch.clear();
   refreshHeads();
@@ -685,6 +729,12 @@ function confirmHeads() {
   } catch {
     // Private mode: the choice simply is not remembered.
   }
+  if (mode === 'league') {
+    pickMode = null;
+    ready = [false, false];
+    createNewLeague(p1);
+    return;
+  }
   // Mobile bot/online-host choose the map before starting; desktop skips this.
   if (device === 'mobile' && (mode === 'bot' || mode === 'online-create')) {
     openMapScreen();
@@ -704,9 +754,435 @@ function confirmHeads() {
   startMatch(mode, pickDifficulty, [p1, p2], DEFAULT_MAP_ID);
 }
 
+function hashString(value) {
+  let hash = 2166136261;
+  const text = String(value);
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function ordinal(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return '';
+  const mod10 = number % 10;
+  const mod100 = number % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'st';
+  if (mod10 === 2 && mod100 !== 12) return 'nd';
+  if (mod10 === 3 && mod100 !== 13) return 'rd';
+  return 'th';
+}
+
+function leagueProgressText(current) {
+  if (!current) return '';
+  const player = getPlayerTeam(current);
+  if (!player) return '';
+  const rowIndex = (current.table || []).findIndex((row) => row.teamId === PLAYER_TEAM_ID);
+  const row = rowIndex >= 0 ? current.table[rowIndex] : null;
+  const position = rowIndex >= 0 ? `${rowIndex + 1}${ordinal(rowIndex + 1)}` : '\u2014';
+  const points = row ? `${row.points} pts` : '';
+  if (current.stage === LEAGUE_STAGES.PODIUM) {
+    const places = { first: '1st', second: '2nd', third: '3rd', fourth: '4th' };
+    const place = Object.entries(current.podium || {}).find(
+      ([, id]) => id === PLAYER_TEAM_ID,
+    )?.[0];
+    return place ? `Season complete \u00b7 ${places[place]} place` : 'Season complete';
+  }
+  if (current.stage === LEAGUE_STAGES.SEMI) return `Semi-finals \u00b7 ${points} \u00b7 ${position}`;
+  if (current.stage === LEAGUE_STAGES.FINALS) return `Finals \u00b7 ${points} \u00b7 ${position}`;
+  return `Round ${current.round} of ${CONFIG.league.rounds} \u00b7 ${points} \u00b7 ${position}`;
+}
+
+function refreshLeagueMenu() {
+  ui.setLeagueMenu({
+    hasSave: Boolean(league),
+    progress: league ? leagueProgressText(league) : '',
+  });
+}
+
+function saveLeague() {
+  if (!league) return;
+  leagueStore.save(league);
+  refreshLeagueMenu();
+}
+
+function setLeagueView(view) {
+  leagueView = view;
+  leagueScreen = view.kind;
+  ui.setLeague(view);
+  sync();
+}
+
+function showLeagueScreen(view) {
+  leagueMatch = null;
+  bot = null;
+  prev = null;
+  pausedForPortrait = false;
+  curr = createMatch();
+  setLeagueView(view);
+  updateOrientation();
+}
+
+function openLeagueHeads() {
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
+  pickMode = 'league';
+  mapScreen = false;
+  ready = [false, false];
+  input.clear();
+  touch.clear();
+  refreshHeads();
+  sync();
+}
+
+function createNewLeague(playerHeadId) {
+  const seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  league = createLeague({
+    seed,
+    playerHeadId,
+    heads: heads.map((head) => ({ id: head.id })),
+    teamsData: leagueTeams,
+    log: (message) => console.warn(message),
+  });
+  leagueMatch = null;
+  leaguePenalty = null;
+  saveLeague();
+  prepareLeagueFixture();
+}
+
+function ensurePlayerMatchMap() {
+  if (!league) return null;
+  const next = getNextPlayerMatch(league);
+  if (!next) return null;
+  let match = next.match;
+  let map = leagueMaps.find((item) => item.id === match.mapId) || null;
+  if (!match.mapId || !map) {
+    const assigned = assignMatchMap(league, match.id, leagueMaps);
+    league = assigned.league;
+    map = assigned.map;
+    saveLeague();
+    match = getLeagueMatch(league, match.id) || match;
+  }
+  return { next, match, map };
+}
+
+function prepareLeagueFixture() {
+  if (!league) {
+    toMenu();
+    return;
+  }
+  if (league.stage === LEAGUE_STAGES.PODIUM) {
+    showLeaguePodium();
+    return;
+  }
+  const ensured = ensurePlayerMatchMap();
+  if (!ensured) {
+    showLeagueBracket();
+    return;
+  }
+  const { next, match, map } = ensured;
+  const knockout = next.kind !== 'league';
+  const note = knockout
+    ? 'Knockout: a draw goes to golden goal, then penalties.'
+    : `Win ${CONFIG.league.points.win} \u00b7 Draw ${CONFIG.league.points.draw} \u00b7 Loss ${CONFIG.league.points.loss}`;
+  showLeagueScreen({
+    kind: 'fixture',
+    stage: next.kind,
+    round: next.round,
+    league,
+    match,
+    map,
+    allowSimulate: isPlayerOutOfTitleRace(league),
+    note,
+  });
+}
+
+function showLeagueTable(round) {
+  if (!league) return;
+  showLeagueScreen({
+    kind: 'table',
+    round,
+    league,
+    results: getRoundFixtures(league, round),
+    allowSimulate:
+      league.stage !== LEAGUE_STAGES.LEAGUE && isPlayerOutOfTitleRace(league),
+  });
+}
+
+function showLeagueBracket() {
+  if (!league) return;
+  if (league.stage === LEAGUE_STAGES.PODIUM) {
+    showLeaguePodium();
+    return;
+  }
+  ensurePlayerMatchMap();
+  const next = getNextPlayerMatch(league);
+  const titleRace = !isPlayerOutOfTitleRace(league);
+  const note = next
+    ? titleRace
+      ? 'Win and advance. A draw goes to golden goal, then penalties.'
+      : 'You play for third place. Simulate the rest to skip to the podium.'
+    : 'You are out of the title race. Simulate the rest to see the podium.';
+  showLeagueScreen({
+    kind: 'bracket',
+    league,
+    allowSimulate: !titleRace || !next,
+    note,
+  });
+}
+
+function showLeaguePodium() {
+  if (!league) return;
+  showLeagueScreen({ kind: 'podium', league });
+}
+
+function startNewLeague() {
+  if (league && league.stage !== LEAGUE_STAGES.PODIUM) {
+    showLeagueScreen({ kind: 'confirm' });
+    return;
+  }
+  openLeagueHeads();
+}
+
+function continueOrStartLeague() {
+  if (!league) {
+    openLeagueHeads();
+    return;
+  }
+  resumeLeagueFlow();
+}
+
+function resumeLeagueFlow() {
+  if (!league) {
+    openLeagueHeads();
+    return;
+  }
+  if (league.pendingPenaltyMatchId) {
+    const match = getLeagueMatch(league, league.pendingPenaltyMatchId);
+    if (match) {
+      leaguePenalty = { matchId: match.id };
+      showLeagueScreen({ kind: 'penalties', league, match });
+      return;
+    }
+    league = { ...league, pendingPenaltyMatchId: null };
+    saveLeague();
+  }
+  if (league.stage === LEAGUE_STAGES.PODIUM) {
+    showLeaguePodium();
+    return;
+  }
+  if (league.stage === LEAGUE_STAGES.LEAGUE) {
+    if (getNextPlayerMatch(league)) {
+      prepareLeagueFixture();
+      return;
+    }
+    if (isRoundComplete(league, league.round)) {
+      const completed = league.round;
+      league = advanceLeagueRound(league);
+      saveLeague();
+      if (league.stage === LEAGUE_STAGES.LEAGUE) {
+        prepareLeagueFixture();
+      } else {
+        showLeagueTable(completed);
+      }
+      return;
+    }
+    showLeagueTable(league.round);
+    return;
+  }
+  showLeagueBracket();
+}
+
+function startLeagueMatch() {
+  if (!league || curr.phase !== 'menu') return;
+  const ensured = ensurePlayerMatchMap();
+  if (!ensured) {
+    showLeagueBracket();
+    return;
+  }
+  const { next, match } = ensured;
+  const map =
+    leagueMaps.find((item) => item.id === match.mapId) ||
+    leagueMaps[0] || {
+      id: DEFAULT_MAP_ID,
+      name: 'Classic Arena',
+      background: null,
+      barrierLayout: 'none',
+    };
+  const home = getTeam(league, match.homeId);
+  const away = getTeam(league, match.awayId);
+  const playerTeam = getPlayerTeam(league);
+  const opponentTeam = match.homeId === PLAYER_TEAM_ID ? away : home;
+  const difficulty = opponentTeam?.difficulty || opponentTeam?.tier || 'medium';
+  const knockout = next.kind !== 'league';
+  const seed = hashString(`${league.seed}:${match.id}`);
+  const durationTicks = Math.max(
+    1,
+    Math.round(CONFIG.league.leagueMatchSeconds * CONFIG.loop.ticksPerSecond),
+  );
+  const goldenGoalLimitTicks = knockout
+    ? Math.max(
+        1,
+        Math.round(CONFIG.league.knockoutGoldenGoalSeconds * CONFIG.loop.ticksPerSecond),
+      )
+    : null;
+  leagueMatch = { kind: next.kind, matchId: match.id, round: next.round ?? null };
+  leaguePenalty = null;
+  leagueScreen = null;
+  leagueView = null;
+  curr = createMatch({
+    phase: 'kickoff',
+    mode: 'bot',
+    botDifficulty: difficulty,
+    heads: [playerTeam.headId, opponentTeam.headId],
+    headTints: [playerTeam.tint, opponentTeam.tint],
+    map: map.id,
+    mapName: map.name,
+    background: map.background || null,
+    teamNames: [playerTeam.name, opponentTeam.name],
+    barrierLayout: map.barrierLayout,
+    barrierLocked: true,
+    seed,
+    durationTicks,
+    goldenGoalEnabled: knockout,
+    goldenGoalLimitTicks,
+  });
+  bot = createBot({ difficulty, playerIndex: 1, seed });
+  prev = null;
+  pausedForPortrait = false;
+  input.clear();
+  touch.clear();
+  sync();
+  updateOrientation();
+}
+
+function commitLeagueResult() {
+  if (!league || !leagueMatch || curr.phase !== 'gameover') return false;
+  const { kind, matchId } = leagueMatch;
+  const playerGoals = curr.score[0];
+  const opponentGoals = curr.score[1];
+  league = recordPlayerResult(league, matchId, playerGoals, opponentGoals);
+  const finishedMatch = getLeagueMatch(league, matchId);
+  league = {
+    ...league,
+    pendingPenaltyMatchId: finishedMatch?.penalties ? matchId : null,
+  };
+  if (kind === 'league') {
+    league = simulateRoundRest(league, league.round);
+    league = advanceLeagueRound(league);
+  }
+  saveLeague();
+  leagueMatch = null;
+  return true;
+}
+
+function finishLeagueMatch() {
+  if (!league || !leagueMatch || curr.phase !== 'gameover') return;
+  const { kind, matchId } = leagueMatch;
+  const completedRound = league.round;
+  if (!commitLeagueResult()) return;
+  if (kind === 'league') {
+    showLeagueTable(completedRound);
+    return;
+  }
+  const match = getLeagueMatch(league, matchId);
+  if (match && match.homeGoals === match.awayGoals && match.penalties) {
+    leaguePenalty = { matchId };
+    showLeagueScreen({ kind: 'penalties', league, match });
+    return;
+  }
+  afterLeagueKnockout();
+}
+
+function afterLeagueKnockout() {
+  leaguePenalty = null;
+  if (!league) return;
+  if (league.pendingPenaltyMatchId) {
+    league = { ...league, pendingPenaltyMatchId: null };
+    saveLeague();
+  }
+  if (league.stage === LEAGUE_STAGES.PODIUM) {
+    showLeaguePodium();
+    return;
+  }
+  showLeagueBracket();
+}
+
+function leagueNext() {
+  if (!league) return;
+  if (league.stage === LEAGUE_STAGES.LEAGUE) {
+    prepareLeagueFixture();
+    return;
+  }
+  if (league.stage === LEAGUE_STAGES.PODIUM) {
+    showLeaguePodium();
+    return;
+  }
+  showLeagueBracket();
+}
+
+function simulateLeagueRest() {
+  if (!league) return;
+  league = simulateRest(league);
+  league = { ...league, pendingPenaltyMatchId: null };
+  saveLeague();
+  leagueMatch = null;
+  leaguePenalty = null;
+  showLeaguePodium();
+}
+
+function handleLeagueAction(action) {
+  switch (action) {
+    case 'continue-or-start':
+      continueOrStartLeague();
+      break;
+    case 'new':
+      startNewLeague();
+      break;
+    case 'confirm-new':
+      league = null;
+      leagueStore.clear();
+      refreshLeagueMenu();
+      openLeagueHeads();
+      break;
+    case 'cancel-new':
+      toMenu();
+      break;
+    case 'play':
+      startLeagueMatch();
+      break;
+    case 'simulate':
+      simulateLeagueRest();
+      break;
+    case 'next':
+      leagueNext();
+      break;
+    case 'match-continue':
+      finishLeagueMatch();
+      break;
+    case 'penalty-continue':
+      afterLeagueKnockout();
+      break;
+    case 'podium-new':
+      startNewLeague();
+      break;
+    case 'podium-menu':
+    case 'menu':
+      toMenu();
+      break;
+    default:
+      break;
+  }
+}
+
 function screenFor() {
   if (deviceScreen) return 'device';
   if (pickMode) return mapScreen ? 'map' : 'heads';
+  if (leagueScreen) return 'league';
   if (onlineScreen) return onlineScreen.kind === 'join' ? 'join' : 'online';
   if (curr.phase === 'menu') return 'menu';
   if (curr.phase === 'paused') return 'pause';
@@ -714,14 +1190,43 @@ function screenFor() {
   return null;
 }
 
+function leagueMatchInfo() {
+  if (!leagueMatch) return { note: '', opponent: '', knockout: false };
+  const labels = {
+    league: 'League',
+    semi: 'Semi-final',
+    final: 'Final',
+    third: 'Third place',
+  };
+  let opponent = 'Opponent';
+  if (league) {
+    const match = getLeagueMatch(league, leagueMatch.matchId);
+    if (match) {
+      const opponentId =
+        match.homeId === PLAYER_TEAM_ID ? match.awayId : match.homeId;
+      opponent = getTeam(league, opponentId)?.name || opponent;
+    }
+  }
+  const note =
+    leagueMatch.kind === 'league'
+      ? `League \u00b7 Round ${leagueMatch.round}`
+      : labels[leagueMatch.kind] || 'Knockout';
+  return { note, opponent, knockout: leagueMatch.kind !== 'league' };
+}
+
 function sync() {
   const screen = screenFor();
   document.body.classList.toggle('is-playing', screen === null && device === 'mobile');
   if (screen === currentScreen) return;
   currentScreen = screen;
+  const leagueInfo = leagueMatchInfo();
   ui.setScreen(screen, curr, {
     onlineGuest: onlineRole === 'guest' && curr.mode === 'online',
     localIndex: onlineRole === 'guest' ? 1 : onlineRole === 'host' ? 0 : null,
+    league: Boolean(leagueMatch),
+    leagueNote: leagueInfo.note,
+    leagueOpponent: leagueInfo.opponent,
+    leagueKnockout: leagueInfo.knockout,
   });
 }
 
@@ -734,6 +1239,10 @@ function startMatch(
   if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
   // One phone has one set of buttons, so mobile is always vs the bot.
   if (device === 'mobile' && mode === 'local') mode = 'bot';
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
   lastMode = mode;
   lastDifficulty = difficulty;
   if (Array.isArray(headIds) && headIds.length === 2) lastHeads = headIds;
@@ -764,6 +1273,7 @@ function startMatch(
 }
 
 function toMenu() {
+  if (leagueMatch && curr.phase === 'gameover') commitLeagueResult();
   resetOnlineState();
   curr = createMatch();
   pickMode = null;
@@ -772,8 +1282,13 @@ function toMenu() {
   bot = null;
   prev = null;
   pausedForPortrait = false;
+  leagueScreen = null;
+  leagueView = null;
+  leagueMatch = null;
+  leaguePenalty = null;
   input.clear();
   touch.clear();
+  refreshLeagueMenu();
   sync();
 }
 
@@ -926,6 +1441,21 @@ window.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (leagueScreen) {
+    if (escape) {
+      event.preventDefault();
+      toMenu();
+      return;
+    }
+    if (!confirm) return;
+    // Let a focused league button handle its own activation.
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    event.preventDefault();
+    const primary = document.querySelector('#league-view .btn-primary');
+    if (primary) primary.click();
+    return;
+  }
+
   if (escape) {
     if (onlineRole === 'guest') {
       event.preventDefault();
@@ -1041,6 +1571,7 @@ const loop = createLoop({
 
 ui.setDevice(device || detected);
 ui.selectDifficulty(lastDifficulty);
+refreshLeagueMenu();
 sync();
 updateOrientation();
 loop.start();

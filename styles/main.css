@@ -843,6 +843,416 @@ body[data-device="mobile"] .desktop-only {
   color: var(--card-muted);
 }
 
+.league-menu-note {
+  color: #d85722;
+  font-weight: 800;
+}
+
+.league-screen {
+  width: min(920px, 100%);
+  max-height: 100%;
+}
+
+.league-screen .card {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+
+.league-card {
+  text-align: center;
+}
+
+.league-progress {
+  margin: 10px auto 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #d85722;
+}
+
+.league-fixture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+
+.league-team-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 10px;
+  border: 3px solid var(--outline);
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 4px 0 var(--outline);
+}
+
+.league-team-panel.is-player {
+  border-color: #d85722;
+  background: #ffe4d6;
+}
+
+.league-team-panel.is-winner {
+  border-color: #1672c9;
+  background: #d9efff;
+}
+
+.league-team-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.league-team-meta {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.league-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border: 3px solid var(--outline);
+  border-radius: 50%;
+  background: #ffffff;
+  flex: none;
+}
+
+.league-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  pointer-events: none;
+}
+
+.league-avatar.is-empty {
+  background: var(--avatar-tint, var(--p1));
+}
+
+.league-vs {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--card-muted);
+}
+
+.league-panel-score {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-size: 18px;
+  font-weight: 900;
+  color: #d85722;
+}
+
+.league-map {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #1672c9;
+}
+
+.league-note {
+  margin-top: 8px;
+}
+
+.league-actions {
+  margin-top: 16px;
+}
+
+.league-table-wrap {
+  width: 100%;
+  margin: 14px 0 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+.league-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--card-ink);
+}
+
+.league-table th,
+.league-table td {
+  padding: 6px 7px;
+  border-bottom: 2px solid rgba(23, 33, 43, 0.1);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.league-table th {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.league-table td.league-team-cell {
+  min-width: 118px;
+  text-align: left;
+  font-weight: 900;
+}
+
+.league-table td.league-pos {
+  color: var(--card-muted);
+  font-weight: 900;
+}
+
+.league-table td.league-points {
+  font-weight: 900;
+}
+
+.league-table tr.is-qualifying td {
+  background: rgba(47, 155, 255, 0.09);
+}
+
+.league-table tr.is-player td {
+  background: #ffe4d6;
+  font-weight: 900;
+}
+
+.league-table tr.is-player td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.league-table tr.is-player td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.league-results-title {
+  margin: 12px 0 4px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.league-results {
+  display: grid;
+  gap: 6px;
+}
+
+.league-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 2px solid rgba(23, 33, 43, 0.12);
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.league-result.is-player {
+  border-color: #d85722;
+  background: #ffe4d6;
+}
+
+.league-result-team {
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.league-result-team.is-away {
+  text-align: left;
+}
+
+.league-result-score {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.league-result-sim {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.league-bracket {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0 10px;
+  text-align: left;
+}
+
+.bracket-column {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.bracket-title {
+  margin: 2px 0 0;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.bracket-match {
+  padding: 8px;
+  border: 3px solid var(--outline);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 3px 0 var(--outline);
+}
+
+.bracket-match.is-next {
+  border-color: #d85722;
+  background: #fff6ef;
+}
+
+.bracket-match-label {
+  margin-bottom: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.bracket-team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.bracket-team .league-avatar {
+  width: 32px;
+  height: 32px;
+  border-width: 2px;
+}
+
+.bracket-team-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bracket-team-meta {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--card-muted);
+}
+
+.bracket-team-score {
+  min-width: 18px;
+  font-size: 16px;
+  font-weight: 900;
+  text-align: right;
+}
+
+.bracket-team.is-winner .bracket-team-name {
+  color: #1672c9;
+}
+
+.bracket-team.is-winner .bracket-team-score {
+  color: #1672c9;
+}
+
+.bracket-pens {
+  margin-top: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--card-muted);
+}
+
+.league-penalty-score {
+  margin: 8px 0 10px;
+  font-size: 46px;
+}
+
+.league-penalty-teams .league-panel-score {
+  display: none;
+}
+
+.league-podium {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+.league-podium-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 3px solid var(--outline);
+  border-radius: 14px;
+  background: #ffffff;
+  text-align: left;
+}
+
+.league-podium-row.place-first {
+  background: linear-gradient(180deg, #fff3c4, #ffd23f);
+}
+
+.league-podium-row.place-second {
+  background: linear-gradient(180deg, #f5f8fb, #d7e2ec);
+}
+
+.league-podium-row.place-third {
+  background: linear-gradient(180deg, #ffe8d6, #f0b27a);
+}
+
+.league-podium-row.is-player {
+  box-shadow: 0 0 0 3px #d85722;
+}
+
+.league-place {
+  min-width: 32px;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.league-podium-row .league-avatar {
+  width: 44px;
+  height: 44px;
+}
+
+@media (max-width: 640px) {
+  .league-bracket {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-height: 520px) {
   .card {
     padding: 14px 18px;
@@ -954,6 +1364,110 @@ body[data-device="mobile"] .desktop-only {
   }
 
   .map-actions {
+    margin-top: 8px;
+  }
+
+  .league-screen {
+    width: min(980px, 100%);
+  }
+
+  .league-screen .card {
+    padding: 10px 14px;
+  }
+
+  .league-fixture {
+    gap: 6px;
+    margin: 8px 0 6px;
+  }
+
+  .league-team-panel {
+    gap: 2px;
+    padding: 6px 8px;
+  }
+
+  .league-avatar {
+    width: 44px;
+    height: 44px;
+    border-width: 2px;
+  }
+
+  .league-team-name {
+    font-size: 13px;
+  }
+
+  .league-team-meta {
+    font-size: 9px;
+  }
+
+  .league-table-wrap {
+    margin: 6px 0 4px;
+  }
+
+  .league-table {
+    font-size: 11px;
+  }
+
+  .league-table th,
+  .league-table td {
+    padding: 3px 5px;
+  }
+
+  .league-table td.league-team-cell {
+    min-width: 92px;
+  }
+
+  .league-results {
+    gap: 3px;
+  }
+
+  .league-result {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .league-bracket {
+    gap: 8px;
+    margin: 6px 0;
+  }
+
+  .bracket-match {
+    padding: 5px;
+    border-width: 2px;
+  }
+
+  .bracket-team .league-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .bracket-team-name {
+    font-size: 11px;
+  }
+
+  .bracket-team-score {
+    font-size: 13px;
+  }
+
+  .league-penalty-score {
+    margin: 2px 0 4px;
+    font-size: 34px;
+  }
+
+  .league-podium {
+    gap: 4px;
+    margin: 6px 0 2px;
+  }
+
+  .league-podium-row {
+    padding: 4px 8px;
+  }
+
+  .league-podium-row .league-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .league-actions {
     margin-top: 8px;
   }
 }

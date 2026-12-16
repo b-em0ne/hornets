@@ -152,3 +152,59 @@ test('a finished match stays finished', () => {
   assertEqual(after.winner, 0, 'winner does not change');
   assertEqual(after.score, [3, 0], 'score does not change');
 });
+
+test('league rules allow a level match to finish as a draw', () => {
+  let state = inPlay({
+    clockTicks: 1,
+    score: [1, 1],
+    goldenGoalEnabled: false,
+  });
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'gameover', 'league match should end at full time');
+  assertEqual(state.goldenGoal, false, 'golden goal must stay disabled');
+  assertEqual(state.winner, null, 'a league draw has no winner');
+});
+
+test('a bounded golden goal ends level and leaves the tie to penalties', () => {
+  let state = inPlay({
+    clockTicks: 1,
+    score: [1, 1],
+    goldenGoalEnabled: true,
+    goldenGoalLimitTicks: 3,
+  });
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'playing', 'golden goal should start');
+  assertEqual(state.goldenGoal, true, 'golden goal armed');
+  state = step(state, 2);
+  assertEqual(state.phase, 'playing', 'still inside the golden goal limit');
+  state = advance(state, IDLE_INPUTS);
+  assertEqual(state.phase, 'gameover', 'limit should end the match');
+  assertEqual(state.winner, null, 'level knockout match needs penalties');
+});
+
+test('league match options carry duration, names and a locked barrier layout', () => {
+  let state = createMatch({
+    phase: 'kickoff',
+    durationTicks: 120,
+    mapName: 'Classic Arena',
+    teamNames: ['Hornets', 'Falcons'],
+    background: './assets/background.png',
+    barrierLayout: 'barrier2',
+    barrierLocked: true,
+    goldenGoalEnabled: false,
+  });
+  assertEqual(state.clockTicks, 120, 'league duration');
+  assertEqual(state.mapName, 'Classic Arena', 'map name');
+  assertEqual(state.teamNames, ['Hornets', 'Falcons'], 'team names');
+  assertEqual(state.background, './assets/background.png', 'background');
+  assertEqual(state.goldenGoalEnabled, false, 'league draws');
+  assertEqual(state.barrierLayout, 'barrier2', 'starting layout');
+
+  state = step(state, TIMING.kickoffTicks);
+  assertEqual(state.phase, 'playing', 'match started');
+  state = ballAt(state, -1, 600);
+  state = advance(state, IDLE_INPUTS);
+  state = step(state, TIMING.goalPauseTicks);
+  assertEqual(state.phase, 'kickoff', 'kickoff after goal');
+  assertEqual(state.barrierLayout, 'barrier2', 'locked layout survives kickoff');
+});

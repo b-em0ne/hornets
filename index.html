@@ -94,12 +94,15 @@
 
           <div class="menu-actions">
             <button id="btn-bot" class="btn btn-primary" type="button">Vs Bot</button>
+            <button id="btn-league" class="btn" type="button">League</button>
+            <button id="btn-league-new" class="btn" type="button" hidden>New league</button>
             <button id="btn-start" class="btn desktop-only" type="button">
               2 Players <span class="hint">Enter</span>
             </button>
             <button id="btn-create" class="btn" type="button">Create Room</button>
             <button id="btn-join" class="btn" type="button">Join Room</button>
           </div>
+          <p id="league-note" class="menu-note league-menu-note" hidden></p>
 
           <p class="menu-note desktop-only">
             Vs Bot: you are Player 1. The bot uses the same physics and controls.
@@ -193,6 +196,10 @@
         </div>
       </section>
 
+      <section id="screen-league" class="screen league-screen" hidden aria-label="League">
+        <div id="league-view"></div>
+      </section>
+
       <section id="screen-pause" class="screen" hidden aria-labelledby="pause-title">
         <div class="card card-small">
           <h2 id="pause-title">Paused</h2>
@@ -213,6 +220,9 @@
           <p class="score-line" id="end-score">0 &ndash; 0</p>
           <p id="end-rematch-note" class="menu-note" hidden></p>
           <div class="button-row">
+            <button id="btn-end-continue" class="btn btn-primary" type="button" hidden>
+              Continue
+            </button>
             <button id="btn-rematch" class="btn btn-primary" type="button">
               Rematch <span class="hint">Enter</span>
             </button>

@@ -347,6 +347,7 @@ export function createLeague({
     bracket: emptyBracket(),
     podium: null,
     lastMapId: null,
+    pendingPenaltyMatchId: null,
   };
   league.rng = rngHolder.rng;
   league.table = computeTable(league);
@@ -468,6 +469,21 @@ export function recordFixtureResult(
   fixture.simulated = Boolean(simulated);
   next.table = computeTable(next);
   return next;
+}
+
+// The match engine always reports the score as [player, opponent] because the
+// player controls the left side, but league results are home/away. This keeps
+// the conversion in one tested place for both league and knockout matches.
+export function recordPlayerResult(league, matchId, playerGoals, opponentGoals) {
+  const match = getLeagueMatch(league, matchId);
+  if (!match) return cloneLeague(league);
+  const playerIsHome = match.homeId === PLAYER_TEAM_ID;
+  const homeGoals = playerIsHome ? playerGoals : opponentGoals;
+  const awayGoals = playerIsHome ? opponentGoals : playerGoals;
+  const isFixture = (league.fixtures || []).some((fixture) => fixture.id === matchId);
+  return isFixture
+    ? recordFixtureResult(league, matchId, homeGoals, awayGoals)
+    : recordKnockoutResult(league, matchId, homeGoals, awayGoals);
 }
 
 function samplePoisson(lambda, random, maxGoals) {
@@ -685,6 +701,13 @@ export function assignMatchMap(league, matchId, maps = FALLBACK_MAPS) {
     findKnockoutMatch(next, matchId);
   if (match) match.mapId = map.id;
   return { league: next, map };
+}
+
+export function getLeagueMatch(league, matchId) {
+  return (
+    (league.fixtures || []).find((fixture) => fixture.id === matchId) ||
+    findKnockoutMatch(league, matchId)
+  );
 }
 
 export function getNextPlayerMatch(league) {

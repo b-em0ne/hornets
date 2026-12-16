@@ -11,14 +11,15 @@ import {
   createLeague,
   createLeagueStore,
   generateFixtures,
+  getLeagueMatch,
   getNextPlayerMatch,
   getPlayerFixture,
   isPlayerOutOfTitleRace,
   normalizeLeagueMaps,
   normalizeLeagueTeams,
   parseLeagueSave,
-  recordFixtureResult,
   recordKnockoutResult,
+  recordPlayerResult,
   serializeLeague,
   simulateRest,
   simulateRoundRest,
@@ -48,10 +49,7 @@ async function readJson(relativePath) {
 function playPlayerRound(league, playerGoals = 2, opponentGoals = 1) {
   const fixture = getPlayerFixture(league, league.round);
   assert(fixture, `player fixture missing in round ${league.round}`);
-  const playerHome = fixture.homeId === PLAYER_TEAM_ID;
-  const homeGoals = playerHome ? playerGoals : opponentGoals;
-  const awayGoals = playerHome ? opponentGoals : playerGoals;
-  let next = recordFixtureResult(league, fixture.id, homeGoals, awayGoals);
+  let next = recordPlayerResult(league, fixture.id, playerGoals, opponentGoals);
   next = simulateRoundRest(next, next.round);
   next = advanceLeagueRound(next);
   return next;
@@ -187,6 +185,32 @@ test('table uses 3/1/0 points and sorts by points, goal difference, goals, tiebr
     reordered.findIndex((row) => row.teamId === 't8'), 'seeded tiebreak should reorder equal teams');
 });
 
+test('player results are stored as home and away regardless of side', () => {
+  let sawHome = false;
+  let sawAway = false;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let league = createLeague({
+      seed,
+      playerHeadId: 'head-2',
+      heads: HEADS,
+      log: () => {},
+    });
+    const fixture = getPlayerFixture(league, 1);
+    const playerHome = fixture.homeId === PLAYER_TEAM_ID;
+    league = recordPlayerResult(league, fixture.id, 4, 2);
+    const played = league.fixtures.find((item) => item.id === fixture.id);
+    assertEqual(played.homeGoals, playerHome ? 4 : 2, `seed ${seed} home goals`);
+    assertEqual(played.awayGoals, playerHome ? 2 : 4, `seed ${seed} away goals`);
+    const row = league.table.find((item) => item.teamId === PLAYER_TEAM_ID);
+    assertEqual(row.points, 3, `seed ${seed} player points`);
+    assertEqual(row.goalsFor, 4, `seed ${seed} player goals`);
+    assertEqual(row.goalsAgainst, 2, `seed ${seed} player conceded`);
+    if (playerHome) sawHome = true;
+    else sawAway = true;
+  }
+  assert(sawHome && sawAway, 'test seeds should cover home and away player matches');
+});
+
 test('top 4 build the semi-finals, final and third-place match, with penalty shootouts', () => {
   let league = createLeague({
     seed: 41,
@@ -241,6 +265,51 @@ test('top 4 build the semi-finals, final and third-place match, with penalty sho
     4,
   );
   assert(isPlayerOutOfTitleRace(league), 'finished league should be out of title race');
+});
+
+test('knockout player matches get seeded maps and an elimination path to the podium', () => {
+  let league = createLeague({
+    seed: 515,
+    playerHeadId: 'head-4',
+    heads: HEADS,
+    log: () => {},
+  });
+  for (let round = 1; round <= L.rounds; round += 1) {
+    league = playPlayerRound(league, 3, 0);
+  }
+  assertEqual(league.stage, LEAGUE_STAGES.SEMI);
+  assertEqual(isPlayerOutOfTitleRace(league), false, 'player qualified for the semis');
+  const semi = getNextPlayerMatch(league);
+  assert(semi && semi.kind === 'semi', 'player semi-final missing');
+  assertEqual(getLeagueMatch(league, semi.match.id)?.id, semi.match.id);
+
+  const maps = normalizeLeagueMaps(null);
+  const first = assignMatchMap(league, semi.match.id, maps);
+  league = first.league;
+  assertEqual(getLeagueMatch(league, semi.match.id).mapId, first.map.id);
+  assertEqual(league.lastMapId, first.map.id);
+
+  // Lose the semi-final: the player drops into the third-place match and is
+  // out of the title race, but can still play for third or skip to the podium.
+  const playerIsHome = semi.match.homeId === PLAYER_TEAM_ID;
+  league = recordKnockoutResult(
+    league,
+    semi.match.id,
+    playerIsHome ? 0 : 2,
+    playerIsHome ? 2 : 0,
+  );
+  assertEqual(league.stage, LEAGUE_STAGES.FINALS);
+  assertEqual(isPlayerOutOfTitleRace(league), true, 'semi loss ends the title race');
+  const third = getNextPlayerMatch(league);
+  assert(third && third.kind === 'third', 'third-place match missing');
+  const second = assignMatchMap(league, third.match.id, maps);
+  assert(second.map.id !== first.map.id, 'no immediate map repeat');
+  league = second.league;
+  assertEqual(getLeagueMatch(league, third.match.id).mapId, second.map.id);
+
+  const finished = simulateRest(league);
+  assertEqual(finished.stage, LEAGUE_STAGES.PODIUM);
+  assertEqual(finished.fixtures.filter((fixture) => fixture.played).length, 16);
 });
 
 test('many seeds give 8 unique heads and never give the player head to a bot', () => {

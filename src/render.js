@@ -116,6 +116,7 @@ export function createRenderer(canvas, heads = []) {
     img.src = map.src;
     mobileBgArt.set(map.id, img);
   }
+  const customBgArt = new Map();
   const defaultMobileBg = mobileBgArt.get(DEFAULT_MAP_ID) || mobileBgArt.values().next().value || null;
   const augmentArt = new Map();
   for (const augment of AUGMENTS) {
@@ -513,6 +514,7 @@ export function createRenderer(canvas, heads = []) {
 
   function drawHead(player, color, dark, head) {
     const image = head?.img;
+    const tint = typeof player.headTint === 'string' && player.headTint ? player.headTint : null;
     if (imageReady(image)) {
       const artSize = view.mobile ? MOBILE_HEAD_ART_SIZE : HEAD_ART_SIZE;
       const size = artSize * (head.scale || 1);
@@ -524,11 +526,22 @@ export function createRenderer(canvas, heads = []) {
       ctx.scale(player.facing, 1);
       ctx.translate(offset.x, offset.y);
       drawFit(image, -size / 2, -size / 2, size, size);
+      if (tint) {
+        // Reused league heads get a coloured ring so identical artwork still
+        // reads as a different team.
+        ctx.strokeStyle = tint;
+        ctx.lineWidth = 6;
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(0, 0, C.player.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
       return;
     }
     const r = C.player.radius;
-    ctx.fillStyle = color;
+    ctx.fillStyle = tint || color;
     ctx.beginPath();
     ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -579,6 +592,11 @@ export function createRenderer(canvas, heads = []) {
     ctx.fillText(text, x, y);
   }
 
+  function shortTeamLabel(value, fallback) {
+    const text = typeof value === 'string' && value.trim() ? value.trim() : fallback;
+    return text.length > 12 ? `${text.slice(0, 11)}\u2026` : text;
+  }
+
   function drawHud(state) {
     ctx.save();
     const panelW = 356;
@@ -588,6 +606,12 @@ export function createRenderer(canvas, heads = []) {
     const leftX = px + 58;
     const rightX = px + panelW - 58;
     const badgeY = py + 55;
+    const teamNames = Array.isArray(state.teamNames) ? state.teamNames : [];
+    const leftLabel = shortTeamLabel(teamNames[0], 'P1');
+    const rightLabel = shortTeamLabel(
+      teamNames[1],
+      state.mode === 'bot' ? 'BOT' : 'P2',
+    );
 
     // Cartoon panel: chunky dark outline, cream face and a hard drop shadow.
     ctx.fillStyle = 'rgba(10, 18, 27, 0.45)';
@@ -603,10 +627,12 @@ export function createRenderer(canvas, heads = []) {
     // Team labels.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.font = `800 12px ${FONT}`;
     ctx.fillStyle = UI_INK;
-    ctx.fillText('P1', leftX, py + 20);
-    ctx.fillText(state.mode === 'bot' ? 'BOT' : 'P2', rightX, py + 20);
+    ctx.font = `800 ${leftLabel.length > 8 ? 10 : 12}px ${FONT}`;
+    ctx.fillText(leftLabel, leftX, py + 20);
+    ctx.font = `800 ${rightLabel.length > 8 ? 10 : 12}px ${FONT}`;
+    ctx.fillText(rightLabel, rightX, py + 20);
+    ctx.font = `800 12px ${FONT}`;
     ctx.fillText('TIME', W / 2, py + 20);
 
     // Score badges.
@@ -672,6 +698,10 @@ export function createRenderer(canvas, heads = []) {
       ctx.fillStyle = 'rgba(10, 18, 27, 0.35)';
       ctx.fillText(text, W / 2, 306);
       outlinedText(text, W / 2, 300, text === 'GO!' ? UI_YELLOW : UI_CREAM, UI_INK, 12);
+      if (typeof state.mapName === 'string' && state.mapName) {
+        ctx.font = `800 22px ${FONT}`;
+        outlinedText(state.mapName, W / 2, 372, UI_CREAM, UI_INK, 7);
+      }
     }
 
     if (state.phase === 'goal') {
@@ -704,15 +734,27 @@ export function createRenderer(canvas, heads = []) {
     return rest + (map(y) - map(rest));
   }
 
+  function backgroundFor(state) {
+    const url = typeof state?.background === 'string' ? state.background : null;
+    if (url) {
+      let img = customBgArt.get(url);
+      if (!img) {
+        img = new Image();
+        img.src = url;
+        customBgArt.set(url, img);
+      }
+      if (imageReady(img)) return img;
+    }
+    return view.mobile ? mobileBgArt.get(state?.map) || defaultMobileBg : art.background;
+  }
+
   function draw(prev, curr, alpha) {
     const t = clamp(alpha, 0, 1);
     const samePhase = prev && prev.phase === curr.phase;
     const prevBall = samePhase ? prev.ball : curr.ball;
     const ballX = lerp(prevBall.x, curr.ball.x, t);
     const ballY = lerp(prevBall.y, curr.ball.y, t);
-    const bgImage = view.mobile
-      ? mobileBgArt.get(curr?.map) || defaultMobileBg
-      : art.background;
+    const bgImage = backgroundFor(curr);
     const bgW = view.mobile ? MOBILE_BG_W : DESKTOP_BG_W;
     const bgH = view.mobile ? MOBILE_BG_H : DESKTOP_BG_H;
     const useBg = imageReady(bgImage);
@@ -772,7 +814,8 @@ export function createRenderer(canvas, heads = []) {
       drawPlayer(pose, colors[i][0], colors[i][1], head, art.shoe, injuryTicks, art.shoeInjured);
     }
 
-    drawHud(curr);
+    // Menu and interlude screens show the pitch without a match HUD.
+    if (curr.phase !== 'menu') drawHud(curr);
     drawBanner(curr);
 
     ctx.restore();

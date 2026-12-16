@@ -19,13 +19,14 @@ const G = CONFIG.field.groundY;
 
 const INPUT_IDLE = Object.freeze({ left: false, right: false, jump: false, kick: false });
 
-export function createPlayer(index, head = DEFAULT_HEAD_ID) {
+export function createPlayer(index, head = DEFAULT_HEAD_ID, headTint = null) {
   const facing = index === 0 ? 1 : -1;
   const x = W / 2 + (index === 0 ? -1 : 1) * CONFIG.player.kickoffInset;
   const y = G - CONFIG.player.radius;
   return {
     id: index,
     head,
+    headTint,
     x,
     y,
     vx: 0,
@@ -58,8 +59,9 @@ export function createBall(overrides = {}) {
 }
 
 export function createMatchState(options = {}) {
-  const { heads, map, seed, barrierLayout, ...rest } = options;
+  const { heads, headTints, map, seed, barrierLayout, ...rest } = options;
   const headIds = Array.isArray(heads) ? heads : [];
+  const tints = Array.isArray(headTints) ? headTints : [];
   const layoutId =
     barrierLayout ||
     (seed !== undefined ? pickBarrierLayout(seed) : DEFAULT_BARRIER_LAYOUT);
@@ -70,16 +72,23 @@ export function createMatchState(options = {}) {
     resumePhase: null,
     clockTicks: 0,
     goldenGoal: false,
+    goldenGoalEnabled: true,
+    goldenGoalLimitTicks: null,
+    goldenGoalTicks: 0,
     score: [0, 0],
     lastScorer: null,
     winner: null,
     mode: 'local',
     map: map || DEFAULT_MAP_ID,
+    mapName: null,
+    teamNames: null,
+    background: null,
     barrierLayout: layoutId,
+    barrierLocked: false,
     botDifficulty: null,
     players: [
-      createPlayer(0, headIds[0] || DEFAULT_HEAD_ID),
-      createPlayer(1, headIds[1] || DEFAULT_HEAD_ID),
+      createPlayer(0, headIds[0] || DEFAULT_HEAD_ID, tints[0] || null),
+      createPlayer(1, headIds[1] || DEFAULT_HEAD_ID, tints[1] || null),
     ],
     ball: createBall(),
     augments: createAugmentState(seed ?? CONFIG.augments.seed),
@@ -96,10 +105,20 @@ export function kickoffState(state) {
     phase: PHASES.KICKOFF,
     resumePhase: null,
     lastScorer: null,
-    barrierLayout: pickBarrierLayout(augments.rng, state.barrierLayout),
+    barrierLayout: state.barrierLocked
+      ? state.barrierLayout
+      : pickBarrierLayout(augments.rng, state.barrierLayout),
     players: [
-      createPlayer(0, state.players?.[0]?.head || DEFAULT_HEAD_ID),
-      createPlayer(1, state.players?.[1]?.head || DEFAULT_HEAD_ID),
+      createPlayer(
+        0,
+        state.players?.[0]?.head || DEFAULT_HEAD_ID,
+        state.players?.[0]?.headTint || null,
+      ),
+      createPlayer(
+        1,
+        state.players?.[1]?.head || DEFAULT_HEAD_ID,
+        state.players?.[1]?.headTint || null,
+      ),
     ],
     ball: createBall(),
     augments,

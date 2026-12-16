@@ -25,18 +25,31 @@ export function createMatch(options = {}) {
   const phase = options.phase || PHASES.MENU;
   const bot = options.mode === 'bot';
   const mode = bot ? 'bot' : options.mode === 'online' ? 'online' : 'local';
+  const durationTicks = Number.isFinite(options.durationTicks)
+    ? Math.max(1, Math.round(options.durationTicks))
+    : DURATION_TICKS;
+  const goldenGoalLimitTicks = Number.isFinite(options.goldenGoalLimitTicks)
+    ? Math.max(1, Math.round(options.goldenGoalLimitTicks))
+    : null;
   return createMatchState({
     phase,
     phaseTicks: phase === PHASES.KICKOFF ? KICKOFF_TICKS : 0,
-    clockTicks: DURATION_TICKS,
+    clockTicks: durationTicks,
+    goldenGoalEnabled: options.goldenGoalEnabled !== false,
+    goldenGoalLimitTicks,
     mode,
     botDifficulty: bot
       ? options.botDifficulty || CONFIG.bot.defaultDifficulty
       : null,
     heads: options.heads,
+    headTints: options.headTints,
     map: options.map,
+    mapName: options.mapName,
+    teamNames: options.teamNames,
+    background: options.background,
     seed: options.seed,
     barrierLayout: options.barrierLayout,
+    barrierLocked: options.barrierLocked === true,
   });
 }
 
@@ -53,15 +66,33 @@ function finish(state, events) {
 }
 
 function tickClock(state, events) {
+  if (state.goldenGoal) {
+    if (state.goldenGoalLimitTicks) {
+      const elapsed = (state.goldenGoalTicks || 0) + 1;
+      if (elapsed >= state.goldenGoalLimitTicks) {
+        return finish(
+          { ...state, clockTicks: 0, goldenGoalTicks: elapsed },
+          [...events, { type: 'end' }],
+        );
+      }
+      return { ...state, goldenGoalTicks: elapsed, events };
+    }
+    return { ...state, events };
+  }
   if (state.clockTicks <= 0) return state;
   const left = state.clockTicks - 1;
   if (left > 0) return { ...state, clockTicks: left, events };
 
-  if (state.score[0] === state.score[1] && CONFIG.match.goldenGoal && !state.goldenGoal) {
+  if (
+    state.score[0] === state.score[1] &&
+    CONFIG.match.goldenGoal &&
+    state.goldenGoalEnabled !== false
+  ) {
     return {
       ...state,
       clockTicks: 0,
       goldenGoal: true,
+      goldenGoalTicks: 0,
       events: [...events, { type: 'golden' }],
     };
   }
