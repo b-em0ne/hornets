@@ -10,13 +10,28 @@ export { nextRandom };
 const TPS = CONFIG.loop.ticksPerSecond;
 const A = CONFIG.augments;
 
-function applyInjury(state, targetIndex, durationTicks) {
+function applyTimedEffect(state, augmentId, targetIndex, durationTicks) {
   const effects = state.augments.effects.filter(
-    (effect) => !(effect.augmentId === 'injury' && effect.target === targetIndex),
+    (effect) => !(effect.augmentId === augmentId && effect.target === targetIndex),
   );
-  // A second injury refreshes the timer instead of stacking.
-  effects.push({ augmentId: 'injury', target: targetIndex, ticksLeft: durationTicks });
+  // A second copy refreshes the timer instead of stacking.
+  effects.push({ augmentId, target: targetIndex, ticksLeft: durationTicks });
   return { ...state, augments: { ...state.augments, effects } };
+}
+
+function applyInjury(state, targetIndex, durationTicks) {
+  return applyTimedEffect(state, 'injury', targetIndex, durationTicks);
+}
+
+function applyFreeze(state, targetIndex, durationTicks) {
+  // Stop horizontal momentum immediately so a frozen runner does not slide on
+  // after the ice hits; gravity still applies if they were mid-jump.
+  const players = Array.isArray(state.players)
+    ? state.players.map((player, index) =>
+        index === targetIndex ? { ...player, vx: 0, kickHeld: false } : player,
+      )
+    : state.players;
+  return applyTimedEffect({ ...state, players }, 'freeze', targetIndex, durationTicks);
 }
 
 export const AUGMENTS = [
@@ -25,8 +40,17 @@ export const AUGMENTS = [
     name: 'Sakatlık',
     duration: 10, // seconds
     icon: null, // optional image path; renderer falls back to a generic pickup
-    blocks: ['kick'],
+    blocks: ['kick', 'fireShot'],
     effect: applyInjury,
+  },
+  {
+    id: 'freeze',
+    name: 'Donma',
+    duration: 5, // seconds
+    icon: './assets/ice.png',
+    // Frozen heads cannot move, jump, kick or use a fire shot.
+    blocks: ['left', 'right', 'jump', 'kick', 'fireShot'],
+    effect: applyFreeze,
   },
 ];
 
@@ -166,7 +190,10 @@ export function stepAugments(state) {
   return next;
 }
 
-// Input rules derived from active effects (currently Injury blocks kick and super kick).
+const INPUT_FIELDS = ['left', 'right', 'jump', 'kick', 'fireShot'];
+
+// Input rules derived from active effects: each augment lists which input
+// fields it blocks (Injury: kick/fire shot, Freeze: movement/jump/kick).
 export function applyAugmentInputRules(state, inputs) {
   if (!state.augments?.effects?.length) return inputs;
   let changed = false;
@@ -174,11 +201,13 @@ export function applyAugmentInputRules(state, inputs) {
     let nextInput = input;
     for (const effect of state.augments.effects) {
       if (effect.target !== playerIndex || effect.ticksLeft <= 0) continue;
-      const augment = AUGMENT_BY_ID[effect.augmentId];
-      if (!augment?.blocks || (!input.kick && !input.superKick)) continue;
-      if (augment.blocks.includes('kick') && (nextInput.kick || nextInput.superKick)) {
-        nextInput = { ...nextInput, kick: false, superKick: false };
-        changed = true;
+      const blocks = AUGMENT_BY_ID[effect.augmentId]?.blocks;
+      if (!blocks) continue;
+      for (const field of INPUT_FIELDS) {
+        if (blocks.includes(field) && nextInput?.[field]) {
+          nextInput = { ...nextInput, [field]: false };
+          changed = true;
+        }
       }
     }
     return nextInput;

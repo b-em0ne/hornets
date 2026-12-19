@@ -33,7 +33,7 @@ function cleanInput(input) {
     right: Boolean(input?.right),
     jump: Boolean(input?.jump),
     kick: Boolean(input?.kick),
-    superKick: Boolean(input?.superKick),
+    fireShot: Boolean(input?.fireShot),
   };
 }
 

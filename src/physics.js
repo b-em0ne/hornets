@@ -37,8 +37,17 @@ const EMPTY_INPUT = Object.freeze({
   right: false,
   jump: false,
   kick: false,
-  superKick: false,
+  fireShot: false,
 });
+
+// A burning fire-shot ball may travel above the normal ball speed cap until
+// its fire timer runs out; everything else (dribbles, headers, physics tests)
+// stays on the standard cap.
+function ballSpeedLimit(ball) {
+  return (ball.fireTicks || 0) > 0
+    ? Math.max(C.ball.maxSpeed, C.player.fireShot.maxSpeed)
+    : C.ball.maxSpeed;
+}
 
 // Static collision geometry for the ball. The goal mouths are openings in the
 // side walls; each pocket is a three-sided box behind the goal line.
@@ -60,7 +69,7 @@ export function sanitizeInput(input) {
     right: src.right === true,
     jump: src.jump === true,
     kick: src.kick === true,
-    superKick: src.superKick === true,
+    fireShot: src.fireShot === true,
   };
 }
 
@@ -73,7 +82,7 @@ function clonePlayer(player) {
 }
 
 function cloneBall(ball) {
-  return { ...ball, idleTicks: ball.idleTicks || 0 };
+  return { ...ball, idleTicks: ball.idleTicks || 0, fireTicks: ball.fireTicks || 0 };
 }
 
 // Clamp a player to the field, or to the goal pocket when they are under the
@@ -199,28 +208,28 @@ function updatePlayer(player, rawInput) {
   }
 
   const kickPressed = input.kick && !player.prevInput.kick;
-  const superPressed = input.superKick && !player.prevInput.superKick;
-  if (!input.kick && !input.superKick) player.kickHeld = false;
+  const firePressed = input.fireShot && !player.prevInput.fireShot;
+  if (!input.kick && !input.fireShot) player.kickHeld = false;
   if (
-    superPressed &&
+    firePressed &&
     player.kickCooldown <= 0 &&
-    (player.superKickCooldown || 0) <= 0
+    (player.fireShotCooldown || 0) <= 0
   ) {
     player.kickHeld = true;
     player.kickTicks = 0;
     player.kickCooldown = k.kick.durationTicks + k.kick.cooldownTicks;
     player.kickConnected = false;
-    player.superKickTicks = k.superKick.durationTicks;
-    player.superKickCooldown = Math.max(
+    player.fireShotTicks = k.fireShot.durationTicks;
+    player.fireShotCooldown = Math.max(
       1,
-      Math.round(k.superKick.cooldownSeconds * C.loop.ticksPerSecond),
+      Math.round(k.fireShot.cooldownSeconds * C.loop.ticksPerSecond),
     );
   } else if (kickPressed && player.kickCooldown <= 0) {
     player.kickHeld = true;
     player.kickTicks = 0;
     player.kickCooldown = k.kick.durationTicks + k.kick.cooldownTicks;
     player.kickConnected = false;
-    player.superKickTicks = 0;
+    player.fireShotTicks = 0;
   }
 
   const startX = player.x;
@@ -483,13 +492,13 @@ function kickHitboxPoints(player, k) {
 function tryKick(ball, player, contacts) {
   if (!player.foot.active || player.kickConnected) return false;
   const k = C.player.kick;
-  const isSuper = (player.superKickTicks || 0) > 0;
-  const superKick = C.player.superKick;
+  const isFireShot = (player.fireShotTicks || 0) > 0;
+  const fireShot = C.player.fireShot;
   const reach =
     C.ball.radius +
     C.player.footRadius +
     k.reachBonus +
-    (isSuper ? superKick.reachBonus : 0);
+    (isFireShot ? fireShot.reachBonus : 0);
   const mobileKick = C.mobileProfile;
 
   let dx = ball.x - player.foot.x;
@@ -515,7 +524,7 @@ function tryKick(ball, player, contacts) {
   }
 
   if (mobileKick) {
-    const multiplier = isSuper ? superKick.powerMultiplier : 1;
+    const multiplier = isFireShot ? fireShot.powerMultiplier : 1;
     let vx = player.facing * k.kickPowerX * multiplier + player.vx * k.playerVelocityInfluence;
     let vy = -k.kickPowerY * multiplier + player.vy * k.playerVelocityInfluence;
     if (ball.y > player.foot.y) {
@@ -538,11 +547,12 @@ function tryKick(ball, player, contacts) {
     vx /= len;
     vy /= len;
 
-    const power = k.power * (isSuper ? superKick.powerMultiplier : 1);
+    const power = k.power * (isFireShot ? fireShot.powerMultiplier : 1);
     ball.vx = vx * power + player.vx * k.playerVelocityInfluence;
     ball.vy = vy * power + player.vy * k.playerVelocityInfluence;
   }
-  clampSpeed(ball, C.ball.maxSpeed);
+  ball.fireTicks = isFireShot ? fireShot.ballFireTicks : 0;
+  clampSpeed(ball, ballSpeedLimit(ball));
   player.kickConnected = true;
   if (contacts) contacts.lastToucher = player.id;
   return true;
@@ -602,12 +612,13 @@ function enforceArenaSafetyNet(ball, warnings) {
   if (ball.x >= BALL_MAX_X && ball.vx > 0) ball.vx = -Math.abs(ball.vx);
   if (ball.y <= BALL_MIN_Y && ball.vy < 0) ball.vy = Math.abs(ball.vy);
   if (ball.y >= BALL_MAX_Y && ball.vy > 0) ball.vy = -Math.abs(ball.vy);
-  clampSpeed(ball, C.ball.maxSpeed);
+  clampSpeed(ball, ballSpeedLimit(ball));
   warnings.push(`ball escaped the arena at ${where}; returned to play`);
 }
 
 function stepBall(ball, players, contacts, barriers) {
   const warnings = [];
+  let maxSpeed = ballSpeedLimit(ball);
   const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
   const steps = clamp(
     Math.ceil((speed * DT) / C.ball.maxSubstepDistance),
@@ -623,7 +634,7 @@ function stepBall(ball, players, contacts, barriers) {
     const drag = Math.exp(-C.ball.airDragPerSecond * h);
     ball.vx *= drag;
     ball.vy *= drag;
-    clampSpeed(ball, C.ball.maxSpeed);
+    clampSpeed(ball, maxSpeed);
 
     ball.x += ball.vx * h;
     ball.y += ball.vy * h;
@@ -651,9 +662,12 @@ function stepBall(ball, players, contacts, barriers) {
       for (const player of players) {
         if (tryKick(ball, player, contacts)) touched = true;
       }
+      // A fire shot can start or be extinguished inside this contact pass, so
+      // refresh the active speed cap before clamping the resulting velocity.
+      maxSpeed = ballSpeedLimit(ball);
       if (collideArena(ball, h)) grounded = true;
       collideBarriers(ball, barriers, h);
-      clampSpeed(ball, C.ball.maxSpeed);
+      clampSpeed(ball, maxSpeed);
 
       if (pinched || !touched) break;
     }
@@ -664,7 +678,7 @@ function stepBall(ball, players, contacts, barriers) {
     // Hard constraints last: floor, walls, crossbars, barriers and ceiling win.
     if (collideArena(ball, h)) grounded = true;
     collideBarriers(ball, barriers, h);
-    clampSpeed(ball, C.ball.maxSpeed);
+    clampSpeed(ball, maxSpeed);
   }
 
   enforceArenaSafetyNet(ball, warnings);
@@ -685,7 +699,7 @@ function stepBall(ball, players, contacts, barriers) {
     ball.idleTicks = 0;
   }
 
-  clampSpeed(ball, C.ball.maxSpeed);
+  clampSpeed(ball, maxSpeed);
   return warnings;
 }
 
@@ -716,14 +730,17 @@ export function stepPhysics(state, inputs) {
   for (const player of players) updateFoot(player);
 
   const ball = cloneBall(state.ball);
+  // Decay old fire before this tick's contacts so a shot started during this
+  // tick keeps its full burn timer, and a normal kick can put fire out.
+  if (ball.fireTicks > 0) ball.fireTicks -= 1;
   const contacts = { lastToucher: null };
   const barriers = getBarrierRects(state.barrierLayout);
   const warnings = stepBall(ball, players, contacts, barriers);
 
   for (const player of players) {
     if (player.kickCooldown > 0) player.kickCooldown -= 1;
-    if (player.superKickCooldown > 0) player.superKickCooldown -= 1;
-    if (player.superKickTicks > 0) player.superKickTicks -= 1;
+    if (player.fireShotCooldown > 0) player.fireShotCooldown -= 1;
+    if (player.fireShotTicks > 0) player.fireShotTicks -= 1;
   }
 
   const augments =

@@ -41,7 +41,7 @@ const IDLE_INPUT = {
   right: false,
   jump: false,
   kick: false,
-  superKick: false,
+  fireShot: false,
 };
 const SNAPSHOT_MS = 1000 / CONFIG.online.snapshotHz;
 const SNAPSHOT_EVERY_TICKS = Math.max(
@@ -147,8 +147,8 @@ const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
 const touch = createTouchInput(document.getElementById('touch-controls'));
-const touchSuperBtn = document.querySelector('.touch-super');
-let lastSuperButtonState = '';
+const touchFireBtn = document.querySelector('.touch-fire');
+let lastFireButtonState = '';
 
 document.title = TITLE;
 document.getElementById('menu-title').textContent = TITLE;
@@ -189,7 +189,7 @@ let guestLastSeq = -1;
 let remoteInput = { ...IDLE_INPUT };
 let remoteJumpLatch = false;
 let remoteKickLatch = false;
-let remoteSuperLatch = false;
+let remoteFireLatch = false;
 let lastSentGuestInput = null;
 let rematchVotes = { host: false, guest: false };
 
@@ -300,7 +300,7 @@ function resetOnlineState() {
   remoteInput = { ...IDLE_INPUT };
   remoteJumpLatch = false;
   remoteKickLatch = false;
-  remoteSuperLatch = false;
+  remoteFireLatch = false;
   lastSentGuestInput = null;
   rematchVotes = { host: false, guest: false };
   onlineMatchSeconds = matchSeconds;
@@ -483,13 +483,13 @@ function handlePing(ms) {
 function handleRemoteInput(input) {
   if (input.jump && !remoteInput.jump) remoteJumpLatch = true;
   if (input.kick && !remoteInput.kick) remoteKickLatch = true;
-  if (input.superKick && !remoteInput.superKick) remoteSuperLatch = true;
+  if (input.fireShot && !remoteInput.fireShot) remoteFireLatch = true;
   remoteInput = {
     left: Boolean(input.left),
     right: Boolean(input.right),
     jump: Boolean(input.jump),
     kick: Boolean(input.kick),
-    superKick: Boolean(input.superKick),
+    fireShot: Boolean(input.fireShot),
   };
 }
 
@@ -499,11 +499,11 @@ function consumeRemoteInput() {
     right: remoteInput.right,
     jump: remoteInput.jump || remoteJumpLatch,
     kick: remoteInput.kick || remoteKickLatch,
-    superKick: remoteInput.superKick || remoteSuperLatch,
+    fireShot: remoteInput.fireShot || remoteFireLatch,
   };
   remoteJumpLatch = false;
   remoteKickLatch = false;
-  remoteSuperLatch = false;
+  remoteFireLatch = false;
   return input;
 }
 
@@ -514,7 +514,7 @@ function sendGuestInput(input, force = false) {
     right: Boolean(input.right),
     jump: Boolean(input.jump),
     kick: Boolean(input.kick),
-    superKick: Boolean(input.superKick),
+    fireShot: Boolean(input.fireShot),
   };
   if (
     !force &&
@@ -523,7 +523,7 @@ function sendGuestInput(input, force = false) {
     next.right === lastSentGuestInput.right &&
     next.jump === lastSentGuestInput.jump &&
     next.kick === lastSentGuestInput.kick &&
-    next.superKick === lastSentGuestInput.superKick
+    next.fireShot === lastSentGuestInput.fireShot
   ) {
     return;
   }
@@ -573,7 +573,7 @@ function startOnlineMatch(headIds, freshSession, mapId = lastMap, seconds = onli
   remoteInput = { ...IDLE_INPUT };
   remoteJumpLatch = false;
   remoteKickLatch = false;
-  remoteSuperLatch = false;
+  remoteFireLatch = false;
   lastSentGuestInput = null;
   input.clear();
   touch.clear();
@@ -1261,24 +1261,24 @@ function leagueMatchInfo() {
   return { note, opponent, knockout: leagueMatch.kind !== 'league' };
 }
 
-function updateSuperButton() {
-  if (!touchSuperBtn) return;
+function updateFireButton() {
+  if (!touchFireBtn) return;
   const localIndex = onlineRole === 'guest' ? 1 : 0;
-  const cooldown = Math.max(0, curr.players?.[localIndex]?.superKickCooldown || 0);
+  const cooldown = Math.max(0, curr.players?.[localIndex]?.fireShotCooldown || 0);
   const seconds = Math.ceil(cooldown / CONFIG.loop.ticksPerSecond);
   const stateKey = `${seconds}:${curr.phase}`;
-  if (stateKey === lastSuperButtonState) return;
-  lastSuperButtonState = stateKey;
-  touchSuperBtn.textContent = seconds > 0 ? `${seconds}s` : 'Süper';
-  touchSuperBtn.classList.toggle('is-cooling', seconds > 0);
-  touchSuperBtn.setAttribute(
+  if (stateKey === lastFireButtonState) return;
+  lastFireButtonState = stateKey;
+  touchFireBtn.textContent = seconds > 0 ? `${seconds}s` : 'Ateş';
+  touchFireBtn.classList.toggle('is-cooling', seconds > 0);
+  touchFireBtn.setAttribute(
     'aria-label',
-    seconds > 0 ? `Süper vuruş, ${seconds} saniye bekliyor` : 'Süper vuruş',
+    seconds > 0 ? `Ateş vuruşu, ${seconds} saniye bekliyor` : 'Ateş vuruşu',
   );
 }
 
 function sync() {
-  updateSuperButton();
+  updateFireButton();
   const screen = screenFor();
   document.body.classList.toggle('is-playing', screen === null && device === 'mobile');
   if (screen === currentScreen) return;
@@ -1410,7 +1410,7 @@ function readInputs() {
     right: inputs[0].right || t.right,
     jump: inputs[0].jump || t.jump,
     kick: inputs[0].kick || t.kick,
-    superKick: inputs[0].superKick || t.superKick,
+    fireShot: inputs[0].fireShot || t.fireShot,
   };
   return inputs;
 }

@@ -1,9 +1,9 @@
 // Keyboard -> input objects. One object per player, always the same shape:
-// { left, right, jump, kick, superKick }. Touch can be added here later without touching
+// { left, right, jump, kick, fireShot }. Touch can be added here later without touching
 // physics or rules.
 const BINDINGS = [
-  { left: 'KeyA', right: 'KeyD', jump: 'KeyW', kick: 'Space', superKick: 'KeyQ' },
-  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', kick: 'Enter', superKick: 'ShiftRight' },
+  { left: 'KeyA', right: 'KeyD', jump: 'KeyW', kick: 'Space', fireShot: 'KeyQ' },
+  { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', kick: 'Enter', fireShot: 'ShiftRight' },
 ];
 
 const HANDLED = new Set(BINDINGS.flatMap((b) => Object.values(b)));
@@ -51,7 +51,7 @@ export function createKeyboardInput(target = window, doc = document) {
       right: held(map.right),
       jump: held(map.jump),
       kick: held(map.kick),
-      superKick: held(map.superKick),
+      fireShot: held(map.fireShot),
     }));
     tapped.clear();
     return inputs;

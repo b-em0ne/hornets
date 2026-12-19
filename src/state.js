@@ -22,7 +22,7 @@ const INPUT_IDLE = Object.freeze({
   right: false,
   jump: false,
   kick: false,
-  superKick: false,
+  fireShot: false,
 });
 
 export function createPlayer(index, head = DEFAULT_HEAD_ID, headTint = null) {
@@ -43,8 +43,8 @@ export function createPlayer(index, head = DEFAULT_HEAD_ID, headTint = null) {
     kickCooldown: 0,
     kickHeld: false,
     kickConnected: true,
-    superKickTicks: 0,
-    superKickCooldown: 0,
+    fireShotTicks: 0,
+    fireShotCooldown: 0,
     foot: {
       x: x + facing * CONFIG.player.footForwardOffset,
       y: y + CONFIG.player.footRestY,
@@ -62,6 +62,7 @@ export function createBall(overrides = {}) {
     vx: 0,
     vy: 0,
     idleTicks: 0,
+    fireTicks: 0,
     ...overrides,
   };
 }
@@ -126,7 +127,7 @@ export function kickoffState(state) {
       );
       return {
         ...player,
-        superKickCooldown: Math.max(0, Math.round(prior?.superKickCooldown || 0)),
+        fireShotCooldown: Math.max(0, Math.round(prior?.fireShotCooldown || 0)),
       };
     }),
     ball: createBall(),

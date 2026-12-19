@@ -100,11 +100,15 @@ export const CONFIG = {
       reachBonus: MOBILE_PROFILE ? 8 : 5,
       playerVelocityInfluence: 0.25,
     },
-    superKick: {
+    fireShot: {
       cooldownSeconds: 20,
       durationTicks: 20,
-      powerMultiplier: 1.5,
-      reachBonus: 22,
+      // Much stronger than the old 1.5x super kick: 3x power, longer reach
+      // and its own higher speed cap while the ball is burning.
+      powerMultiplier: 3,
+      reachBonus: 32,
+      maxSpeed: 2600,
+      ballFireTicks: 60,
     },
   },
 
@@ -192,7 +196,7 @@ export const CONFIG = {
   },
 
   online: {
-    protocolVersion: 7,
+    protocolVersion: 9,
     roomPrefix: 'hornets-room-',
     roomCodeLength: 5,
     roomAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',

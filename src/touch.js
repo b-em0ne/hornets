@@ -1,10 +1,10 @@
 // Touch buttons -> one player input. Pointer capture gives us multi-touch for
 // free: each finger stays bound to the button it pressed, so move + jump work
 // together and sliding off a button releases it.
-const ACTIONS = ['left', 'right', 'jump', 'kick', 'superKick'];
+const ACTIONS = ['left', 'right', 'jump', 'kick', 'fireShot'];
 
 export function createTouchInput(root = null) {
-  const state = { left: false, right: false, jump: false, kick: false, superKick: false };
+  const state = { left: false, right: false, jump: false, kick: false, fireShot: false };
   const pointers = new Map();
   const buttons = new Map();
 

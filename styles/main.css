@@ -174,8 +174,8 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
   font-size: 24px;
 }
 
-.touch-super {
-  background: linear-gradient(180deg, #fff7c7, #ffd23f);
+.touch-fire {
+  background: linear-gradient(180deg, #ffe3bd, #ff7a3d);
 }
 
 .touch-jump {
@@ -186,7 +186,7 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
   background: linear-gradient(180deg, #ffe8d8, #ffb38f);
 }
 
-.touch-super.is-cooling {
+.touch-fire.is-cooling {
   background: linear-gradient(180deg, #e8edf2, #b7c4d0);
   color: #435465;
 }
@@ -197,9 +197,9 @@ body[data-device="mobile"]:not(.is-playing) #touch-controls {
   box-shadow: 0 1px 0 var(--outline);
 }
 
-.touch-super.is-pressed {
-  background: linear-gradient(180deg, #ffe066, #ffb300);
-  color: #2a1a06;
+.touch-fire.is-pressed {
+  background: linear-gradient(180deg, #ffb347, #f04e23);
+  color: #2a0d06;
 }
 
 .touch-jump.is-pressed {

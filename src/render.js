@@ -53,6 +53,7 @@ const ART_SOURCES = {
   ground: './assets/ground.png',
   shoe: './assets/shoe.png',
   shoeInjured: './assets/shoe-injured.png',
+  ice: './assets/ice.png',
   ball: './assets/ball.png',
 };
 
@@ -336,8 +337,112 @@ export function createRenderer(canvas, heads = []) {
     ctx.globalAlpha = 1;
   }
 
-  function drawBall(x, y, image) {
+  // A tapered flame tongue anchored at baseRadius around (cx, cy), pointing
+  // along angle. Used for both the fire-shot player aura and the burning ball.
+  function drawFlameTongue(cx, cy, angle, baseRadius, length, halfWidth, color, alpha) {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const perpX = -sin;
+    const perpY = cos;
+    const baseX = cx + cos * baseRadius;
+    const baseY = cy + sin * baseRadius;
+    const tipX = cx + cos * (baseRadius + length);
+    const tipY = cy + sin * (baseRadius + length);
+    const midRadius = baseRadius + length * 0.55;
+    const c1x = cx + cos * midRadius + perpX * halfWidth * 0.85;
+    const c1y = cy + sin * midRadius + perpY * halfWidth * 0.85;
+    const c2x = cx + cos * midRadius - perpX * halfWidth * 0.85;
+    const c2y = cy + sin * midRadius - perpY * halfWidth * 0.85;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(baseX + perpX * halfWidth, baseY + perpY * halfWidth);
+    ctx.quadraticCurveTo(c1x, c1y, tipX, tipY);
+    ctx.quadraticCurveTo(c2x, c2y, baseX - perpX * halfWidth, baseY - perpY * halfWidth);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawFireBurst(cx, cy, baseRadius, frame, seed = 0) {
+    ctx.save();
+    for (let i = 0; i < 10; i += 1) {
+      const angle = (i / 10) * Math.PI * 2 + frame * 0.09 + seed;
+      const ripple = Math.sin(frame * 0.65 + i * 1.9 + seed) * 0.5 + 0.5;
+      const length = baseRadius * (0.5 + ripple * 0.45);
+      drawFlameTongue(
+        cx,
+        cy,
+        angle,
+        baseRadius * 0.78,
+        length,
+        baseRadius * 0.28,
+        '#ff5a1f',
+        0.62,
+      );
+      drawFlameTongue(
+        cx,
+        cy,
+        angle + 0.08,
+        baseRadius * 0.74,
+        length * 0.68,
+        baseRadius * 0.2,
+        '#ffd447',
+        0.8,
+      );
+    }
+    ctx.restore();
+  }
+
+  function drawBallFire(x, y, tick, vx, vy) {
     const r = C.ball.radius;
+    const frame = tick + 1;
+    const speed = Math.hypot(vx, vy);
+
+    // Flame wake behind a fast fire shot.
+    if (speed > 120) {
+      const dirX = -vx / speed;
+      const dirY = -vy / speed;
+      const perpX = -dirY;
+      const perpY = dirX;
+      ctx.save();
+      for (let i = 1; i <= 4; i += 1) {
+        const distance = r * (0.55 + i * 0.62);
+        const wobble = Math.sin(frame * 0.55 + i * 1.7) * r * 0.22;
+        const px = x + dirX * distance + perpX * wobble;
+        const py = y + dirY * distance + perpY * wobble;
+        const radius = r * (1.45 - i * 0.19);
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, radius);
+        grad.addColorStop(0, `rgba(255, 229, 92, ${0.52 - i * 0.08})`);
+        grad.addColorStop(0.45, `rgba(255, 108, 22, ${0.4 - i * 0.06})`);
+        grad.addColorStop(1, 'rgba(255, 40, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Hot glow behind the ball and animated flame tongues around it.
+    ctx.save();
+    const pulse = 0.5 + 0.5 * Math.sin(frame * 0.45);
+    const glowR = r * (2.15 + pulse * 0.2);
+    const glow = ctx.createRadialGradient(x, y, r * 0.45, x, y, glowR);
+    glow.addColorStop(0, 'rgba(255, 240, 150, 0.92)');
+    glow.addColorStop(0.42, 'rgba(255, 128, 34, 0.62)');
+    glow.addColorStop(1, 'rgba(255, 40, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawFireBurst(x, y, r * 1.7, frame, 0.4);
+  }
+
+  function drawBall(x, y, image, fireTicks = 0, tick = 0, vx = 0, vy = 0) {
+    const r = C.ball.radius;
+    if (fireTicks > 0) drawBallFire(x, y, tick, vx, vy);
     drawShadow(x, y, r, G - r - y);
 
     if (imageReady(image)) {
@@ -349,8 +454,8 @@ export function createRenderer(canvas, heads = []) {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = COL.ballMark;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = fireTicks > 0 ? '#ff7a1a' : COL.ballMark;
+    ctx.lineWidth = fireTicks > 0 ? 4 : 2;
     ctx.stroke();
 
     ctx.save();
@@ -446,7 +551,7 @@ export function createRenderer(canvas, heads = []) {
     ctx.restore();
   }
 
-  function drawEffectTimer(player, ticksLeft) {
+  function drawEffectTimer(player, ticksLeft, color = '#ff6b5b', offsetX = 0) {
     const artSize = view.mobile ? MOBILE_HEAD_ART_SIZE : HEAD_ART_SIZE;
     const y = player.y + C.player.radius - artSize - 14;
     const seconds = Math.max(1, Math.ceil(ticksLeft / TPS));
@@ -456,9 +561,9 @@ export function createRenderer(canvas, heads = []) {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(7, 11, 16, 0.85)';
-    ctx.strokeText(`${seconds}s`, player.x, y);
-    ctx.fillStyle = '#ff6b5b';
-    ctx.fillText(`${seconds}s`, player.x, y);
+    ctx.strokeText(`${seconds}s`, player.x + offsetX, y);
+    ctx.fillStyle = color;
+    ctx.fillText(`${seconds}s`, player.x + offsetX, y);
     ctx.restore();
   }
 
@@ -564,23 +669,61 @@ export function createRenderer(canvas, heads = []) {
     ctx.stroke();
   }
 
-  function drawSuperAura(player, ticksLeft) {
-    const total = Math.max(1, C.player.superKick.durationTicks);
-    const t = clamp(ticksLeft / total, 0, 1);
-    const r = C.player.radius + 10 + (1 - t) * 16;
+  function drawIceBlock(player) {
+    const artSize = view.mobile ? MOBILE_HEAD_ART_SIZE : HEAD_ART_SIZE;
+    const centerY = player.y + C.player.radius - artSize / 2;
+    const size = artSize * 1.16;
+    if (imageReady(art.ice)) {
+      drawFit(art.ice, player.x - size / 2, centerY - size / 2, size, size);
+      return;
+    }
+    // Vector fallback when the transparent ice art is unavailable.
+    const half = size / 2;
     ctx.save();
-    ctx.globalAlpha = 0.18 + 0.22 * t;
-    ctx.fillStyle = '#ffd23f';
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, r + 5, 0, Math.PI * 2);
+    ctx.translate(player.x, centerY);
+    const fill = ctx.createLinearGradient(-half, -half, half, half);
+    fill.addColorStop(0, 'rgba(225, 249, 255, 0.58)');
+    fill.addColorStop(0.55, 'rgba(125, 210, 250, 0.34)');
+    fill.addColorStop(1, 'rgba(55, 145, 220, 0.5)');
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = 'rgba(236, 252, 255, 0.9)';
+    ctx.lineWidth = Math.max(4, size * 0.045);
+    roundRect(ctx, -half * 0.92, -half * 0.92, half * 1.84, half * 1.84, size * 0.17);
     ctx.fill();
-    ctx.globalAlpha = 0.55 + 0.4 * t;
-    ctx.strokeStyle = '#ffd23f';
-    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.lineWidth = Math.max(2, size * 0.018);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(player.x, player.y, r, 0, Math.PI * 2);
+    ctx.moveTo(-half * 0.55, -half * 0.78);
+    ctx.lineTo(-half * 0.28, -half * 0.34);
+    ctx.lineTo(-half * 0.46, half * 0.02);
+    ctx.lineTo(-half * 0.2, half * 0.36);
+    ctx.moveTo(-half * 0.28, -half * 0.34);
+    ctx.lineTo(half * 0.08, -half * 0.5);
+    ctx.moveTo(half * 0.52, half * 0.3);
+    ctx.lineTo(half * 0.2, half * 0.08);
     ctx.stroke();
     ctx.restore();
+  }
+
+  function drawFireAura(player, ticksLeft) {
+    const total = Math.max(1, C.player.fireShot.durationTicks);
+    const t = clamp(ticksLeft / total, 0, 1);
+    const frame = total - ticksLeft + 1;
+    const r = C.player.radius;
+    ctx.save();
+    const glowR = r + 28 + (1 - t) * 12;
+    const glow = ctx.createRadialGradient(player.x, player.y, r * 0.65, player.x, player.y, glowR);
+    glow.addColorStop(0, `rgba(255, 205, 70, ${0.34 + 0.16 * t})`);
+    glow.addColorStop(0.5, `rgba(255, 100, 24, ${0.22 + 0.12 * t})`);
+    glow.addColorStop(1, 'rgba(255, 40, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawFireBurst(player.x, player.y, r + 10, frame, 0.2);
   }
 
   function drawPlayer(
@@ -591,10 +734,11 @@ export function createRenderer(canvas, heads = []) {
     shoeImage,
     injuredTicks = 0,
     injuredShoe = null,
-    superTicks = 0,
+    fireTicks = 0,
+    frozenTicks = 0,
   ) {
     const r = C.player.radius;
-    if (superTicks > 0) drawSuperAura(player, superTicks);
+    if (fireTicks > 0) drawFireAura(player, fireTicks);
     drawShadow(player.x, player.y, r, G - r - player.y);
 
     let shoe = shoeImage;
@@ -608,12 +752,15 @@ export function createRenderer(canvas, heads = []) {
     const inFront = (player.foot.swing || 0) > C.player.shoeFrontSwing;
     if (!inFront) drawShoe(player, color, dark, shoe, tint);
     drawHead(player, color, dark, head);
+    // Transparent ice is drawn over the head so the frozen player's face still
+    // shows through while the block, cracks and highlights stay clearly visible.
+    if (frozenTicks > 0) drawIceBlock(player);
     if (inFront) drawShoe(player, color, dark, shoe, tint);
-    if (superTicks > 0) {
+    if (fireTicks > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.strokeStyle = '#ffd23f';
-      ctx.lineWidth = 4;
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = '#ff6a1f';
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.ellipse(
         player.foot.x,
@@ -625,9 +772,30 @@ export function createRenderer(canvas, heads = []) {
         Math.PI * 2,
       );
       ctx.stroke();
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(
+        player.foot.x,
+        player.foot.y,
+        C.player.footHalfWidth + 12,
+        C.player.footHalfHeight + 10,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
       ctx.restore();
     }
-    if (injuredTicks > 0) drawEffectTimer(player, injuredTicks);
+    const timers = [];
+    if (injuredTicks > 0) timers.push({ ticks: injuredTicks, color: '#ff6b5b' });
+    if (frozenTicks > 0) timers.push({ ticks: frozenTicks, color: '#8fe6ff' });
+    const spacing = 44;
+    const startX = -((timers.length - 1) * spacing) / 2;
+    timers.forEach((timer, index) =>
+      drawEffectTimer(player, timer.ticks, timer.color, startX + index * spacing),
+    );
   }
 
   function outlinedText(text, x, y, fill, stroke = UI_INK, lineWidth = 8) {
@@ -711,15 +879,15 @@ export function createRenderer(canvas, heads = []) {
       outlinedText(text, cx, badgeY + 1, '#ffffff', UI_INK, 6);
     }
 
-    // Super-kick cooldown rings around each score badge.
-    const superTotal = Math.max(
+    // Fire-shot cooldown rings around each score badge.
+    const fireTotal = Math.max(
       1,
-      Math.round(C.player.superKick.cooldownSeconds * TPS),
+      Math.round(C.player.fireShot.cooldownSeconds * TPS),
     );
     for (let i = 0; i < 2; i += 1) {
       const cx = i === 0 ? leftX : rightX;
-      const cooldown = Math.max(0, state.players?.[i]?.superKickCooldown || 0);
-      const ratio = clamp(1 - cooldown / superTotal, 0, 1);
+      const cooldown = Math.max(0, state.players?.[i]?.fireShotCooldown || 0);
+      const ratio = clamp(1 - cooldown / fireTotal, 0, 1);
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineWidth = 4;
@@ -728,7 +896,7 @@ export function createRenderer(canvas, heads = []) {
       ctx.arc(cx, badgeY, 33, 0, Math.PI * 2);
       ctx.stroke();
       if (ratio > 0) {
-        ctx.strokeStyle = ratio >= 1 ? UI_YELLOW : '#ff9f43';
+        ctx.strokeStyle = ratio >= 1 ? '#ff6a1f' : '#ffb347';
         ctx.beginPath();
         ctx.arc(cx, badgeY, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
@@ -870,7 +1038,15 @@ export function createRenderer(canvas, heads = []) {
       drawPickup(pickup, pickupY, curr.tick || 0);
     }
     const drawBallY = mapEntities ? entityY(ballY, C.ball.radius) : ballY;
-    drawBall(ballX, drawBallY, art.ball);
+    drawBall(
+      ballX,
+      drawBallY,
+      art.ball,
+      curr.ball.fireTicks || 0,
+      curr.tick || 0,
+      curr.ball.vx || 0,
+      curr.ball.vy || 0,
+    );
 
     const colors = [
       [COL.p1, COL.p1Dark],
@@ -883,7 +1059,8 @@ export function createRenderer(canvas, heads = []) {
       const pose = interpolatePlayer(prevP, p, t);
       if (mapEntities) pose.y = entityY(pose.y, C.player.radius);
       const injuryTicks = effectTicks(curr, 'injury', i);
-      const superTicks = Math.max(0, pose.superKickTicks || 0);
+      const freezeTicks = effectTicks(curr, 'freeze', i);
+      const fireTicks = Math.max(0, pose.fireShotTicks || 0);
       drawPlayer(
         pose,
         colors[i][0],
@@ -892,7 +1069,8 @@ export function createRenderer(canvas, heads = []) {
         art.shoe,
         injuryTicks,
         art.shoeInjured,
-        superTicks,
+        fireTicks,
+        freezeTicks,
       );
     }
 

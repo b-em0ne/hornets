@@ -628,3 +628,24 @@ device.
   button, so every click also fired `chooseDevice` with the old layout and
   overwrote the Desktop/Mobile choice before reload. It now binds only to
   `button[data-device]`; verified Desktop ↔ Mobile switching in Chrome.
+
+- **Freeze augment** - added "Donma" (`freeze`, 5s) to `src/augments.js`.
+  Using the same last-toucher rule as Injury, the ball collects the pickup and
+  freezes the other player/bot for 300 ticks: left/right, jump, kick and fire
+  shot are blocked, horizontal momentum stops immediately, and bots stay idle.
+  Frozen heads show the transparent `assets/ice.png` overlay plus a blue
+  countdown; the image is used as the pickup icon and precached in `sw.js`.
+  Tests cover duration, refresh, transfer, input blocking, bot idling and PNG
+  transparency.
+
+- **Fire shot replaces super kick** - replaced the old 1.5× super kick with the
+  "Ateş" fire shot on the same controls (`Q` for Player 1, right `Shift` for
+  Player 2, and the mobile **Ateş** button). It uses 3× kick power, a longer
+  reach bonus, a 20 s cooldown, and its own 2600 ball-speed cap (normal cap
+  1600) for 60 burning ticks, making it roughly 2.4× a normal shot instead of
+  1.5×. The kicker gets an animated fire aura and fiery shoe ring; the launched
+  ball burns with glowing flames and a flame wake. Inputs/state/network fields
+  are now `fireShot`, `fireShotTicks`, `fireShotCooldown` and `ball.fireTicks`
+  (online protocol v9, SW cache `v5.0.46`), and Injury/Freeze still block it.
+  Tests cover power, cooldown, injury/kickoff persistence and the burning speed
+  cap (97 tests pass).

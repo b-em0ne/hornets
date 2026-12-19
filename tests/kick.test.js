@@ -124,11 +124,13 @@ test('injured player holding kick keeps shoe down', () => {
   assertEqual(state.players[0].kickTicks, 0);
 });
 
-test('super kick launches harder and respects its 20 second cooldown', () => {
+test('fire-shot launches much harder than the old super kick and respects its 20 second cooldown', () => {
   const ballX = 575;
   const ballY = G - PR - 8;
-  const superCfg = C.player.superKick;
-  assertEqual(superCfg.cooldownSeconds, 20, 'super kick cooldown');
+  const fireCfg = C.player.fireShot;
+  assertEqual(fireCfg.cooldownSeconds, 20, 'fire-shot cooldown');
+  assert(fireCfg.powerMultiplier > 1.5, 'fire-shot should beat the old 1.5x super kick power');
+  assert(fireCfg.maxSpeed > C.ball.maxSpeed, 'fire-shot should raise the ball speed cap');
 
   let normal = step(playing(ballX, ballY), { ...IDLE, kick: true }, C.player.kick.swingTicks);
   const normalSpeed = Math.hypot(normal.ball.vx, normal.ball.vy);
@@ -136,59 +138,63 @@ test('super kick launches harder and respects its 20 second cooldown', () => {
 
   let state = step(
     playing(ballX, ballY),
-    { ...IDLE, superKick: true },
+    { ...IDLE, fireShot: true },
     C.player.kick.swingTicks,
   );
-  const superSpeed = Math.hypot(state.ball.vx, state.ball.vy);
-  assert(superSpeed > normalSpeed * 1.2, 'super kick should launch the ball harder');
-  const cooldownTicks = Math.round(superCfg.cooldownSeconds * C.loop.ticksPerSecond);
+  const fireSpeed = Math.hypot(state.ball.vx, state.ball.vy);
+  assert(fireSpeed > normalSpeed * 2.2, 'fire-shot should launch the ball much harder');
+  assert(fireSpeed > C.ball.maxSpeed, 'fire-shot should exceed the old super kick speed cap');
+  assert(fireSpeed <= fireCfg.maxSpeed + 1e-6, 'fire-shot should respect its own speed cap');
+  assert(state.players[0].fireShotTicks > 0, 'fire-shot aura timer should start');
+  assert(state.ball.fireTicks > 0, 'fire-shot ball should be burning');
+  const cooldownTicks = Math.round(fireCfg.cooldownSeconds * C.loop.ticksPerSecond);
   assert(
-    state.players[0].superKickCooldown > 0 &&
-      state.players[0].superKickCooldown <= cooldownTicks,
-    'super cooldown should start at 20 seconds',
+    state.players[0].fireShotCooldown > 0 &&
+      state.players[0].fireShotCooldown <= cooldownTicks,
+    'fire-shot cooldown should start at 20 seconds',
   );
 
-  // Wait out only the normal kick cooldown, then try super again while the
+  // Wait out only the normal kick cooldown, then try fire-shot again while its
   // 20 second cooldown is still running.
   const shortWait = C.player.kick.durationTicks + C.player.kick.cooldownTicks + 2;
   state = step(state, IDLE, shortWait);
   assert(state.players[0].kickCooldown <= 0, 'normal swing cooldown should be ready');
-  assert(state.players[0].superKickCooldown > 0, 'super cooldown should still run');
+  assert(state.players[0].fireShotCooldown > 0, 'fire-shot cooldown should still run');
   state = {
     ...state,
-    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0 },
+    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0, fireTicks: 0 },
   };
-  state = step(state, { ...IDLE, superKick: true }, C.player.kick.swingTicks);
-  assertEqual(state.ball.vx, 0, 'super kick was reused during cooldown');
-  assertEqual(state.players[0].superKickTicks, 0, 'super aura should not start on cooldown');
+  state = step(state, { ...IDLE, fireShot: true }, C.player.kick.swingTicks);
+  assertEqual(state.ball.vx, 0, 'fire-shot was reused during cooldown');
+  assertEqual(state.players[0].fireShotTicks, 0, 'fire aura should not start on cooldown');
 
-  state = step(state, IDLE, state.players[0].superKickCooldown + 2);
-  assert(state.players[0].superKickCooldown <= 0, 'super cooldown did not finish');
+  state = step(state, IDLE, state.players[0].fireShotCooldown + 2);
+  assert(state.players[0].fireShotCooldown <= 0, 'fire-shot cooldown did not finish');
   state = {
     ...state,
-    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0 },
+    ball: { ...state.ball, x: ballX, y: ballY, vx: 0, vy: 0, fireTicks: 0 },
   };
-  state = step(state, { ...IDLE, superKick: true }, C.player.kick.swingTicks);
-  assert(state.ball.vx > 100, 'super kick should work again after cooldown');
+  state = step(state, { ...IDLE, fireShot: true }, C.player.kick.swingTicks);
+  assert(state.ball.vx > 100, 'fire-shot should work again after cooldown');
 });
 
-test('super kick is blocked while injured and keeps cooling down through kickoff', () => {
+test('fire-shot is blocked while injured and keeps cooling down through kickoff', () => {
   let state = step(
     playing(575, G - PR - 8),
-    { ...IDLE, superKick: true },
+    { ...IDLE, fireShot: true },
     2,
   );
-  const cooldown = state.players[0].superKickCooldown;
-  assert(cooldown > 0, 'super kick should start its cooldown');
+  const cooldown = state.players[0].fireShotCooldown;
+  assert(cooldown > 0, 'fire-shot should start its cooldown');
   state = { ...state, ball: { ...state.ball, x: -1, y: G - 80, vx: 0, vy: 0 } };
   state = advance(state, IDLE_INPUTS);
   assertEqual(state.phase, 'goal', 'goal phase');
   for (let i = 0; i < TIMING.goalPauseTicks + 1; i += 1) state = advance(state, IDLE_INPUTS);
   assertEqual(state.phase, 'kickoff', 'kickoff after goal');
   assert(
-    state.players[0].superKickCooldown > 0 &&
-      state.players[0].superKickCooldown <= cooldown,
-    'super cooldown should survive kickoff',
+    state.players[0].fireShotCooldown > 0 &&
+      state.players[0].fireShotCooldown <= cooldown,
+    'fire-shot cooldown should survive kickoff',
   );
 
   state = {
@@ -198,7 +204,29 @@ test('super kick is blocked while injured and keeps cooling down through kickoff
       effects: [{ augmentId: 'injury', target: 0, ticksLeft: 600 }],
     },
   };
-  state = advance(state, [{ ...IDLE, superKick: true }, { ...IDLE }]);
-  assertEqual(state.players[0].superKickCooldown, 0, 'injured player used super kick');
-  assertEqual(state.players[0].foot.swing, 0, 'injured super kick moved the shoe');
+  state = advance(state, [{ ...IDLE, fireShot: true }, { ...IDLE }]);
+  assertEqual(state.players[0].fireShotCooldown, 0, 'injured player used fire-shot');
+  assertEqual(state.players[0].foot.swing, 0, 'injured fire-shot moved the shoe');
+});
+
+test('burning fire-shot ball keeps the higher speed cap until the fire burns out', () => {
+  const fireLimit = C.player.fireShot.maxSpeed;
+  assert(fireLimit > C.ball.maxSpeed, 'fire-shot cap must beat the normal cap');
+  let state = playing();
+  state = {
+    ...state,
+    ball: { ...state.ball, x: 400, y: 300, vx: fireLimit + 1000, vy: 0, fireTicks: 10 },
+  };
+  const burning = stepPhysics(state, IDLE_INPUTS);
+  const burningSpeed = Math.hypot(burning.ball.vx, burning.ball.vy);
+  assert(burningSpeed > C.ball.maxSpeed, 'burning ball should exceed the normal speed cap');
+  assert(burningSpeed <= fireLimit + 1e-6, 'burning ball should obey the fire-shot cap');
+  assertEqual(burning.ball.fireTicks, 9, 'fire timer should tick down');
+
+  const normal = stepPhysics(
+    { ...state, ball: { ...state.ball, vx: fireLimit + 1000, fireTicks: 0 } },
+    IDLE_INPUTS,
+  );
+  const normalSpeed = Math.hypot(normal.ball.vx, normal.ball.vy);
+  assert(normalSpeed <= C.ball.maxSpeed + 1e-6, 'non-burning ball should obey the normal cap');
 });

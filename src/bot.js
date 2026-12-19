@@ -299,6 +299,16 @@ export function createBot({
 
     const me = state.players[playerIndex];
     const seen = perceive();
+    if (hasEffect(state, 'freeze', playerIndex)) {
+      // A frozen bot is completely idle, just like a frozen human: no
+      // steering, jumping or kicking until the timer expires.
+      plan.targetX = null;
+      expertPlan = null;
+      planAge = 0;
+      jumpPulse = 0;
+      kickPulse = 0;
+      return { left: false, right: false, jump: false, kick: false };
+    }
     if (preset.expert) return expertInput(state, me, seen);
 
     if (plan.targetX === null || (tick - 1) % replanTicks === 0) {
