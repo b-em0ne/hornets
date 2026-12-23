@@ -689,3 +689,11 @@ sustained 144 Hz play on a real device.
   the updated `assets/background-mobile-2.jpeg` (1454x672, same aspect ratio);
   map catalog, service-worker precache (`v5.0.50`), map tests and README now
   accept JPEG backgrounds alongside PNGs (102 tests pass).
+
+- **Circular barriers** - barrier layouts now support circular bumpers
+  (`{ "shape": "circle", "x", "y", "radius" }`) alongside rectangles. Added
+  `barrier11` "Orta Halka" (central circle) and `barrier12` "İkiz Halkalar"
+  (two mirrored circles), so circular barriers show up in the normal after-goal
+  rotation. Circle collision uses radial bounce normals, pickups avoid circles,
+  Expert prediction includes them, validation checks symmetry/reach/gaps and the
+  renderer draws glossy steel bumpers. SW cache `v5.0.51`; 104 tests pass.

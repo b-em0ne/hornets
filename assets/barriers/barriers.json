@@ -85,5 +85,20 @@
     "barriers": [
       { "x": 420, "y": 284, "width": 440, "height": 26 }
     ]
+  },
+  {
+    "id": "barrier11",
+    "name": "Orta Halka",
+    "barriers": [
+      { "shape": "circle", "x": 640, "y": 180, "radius": 56 }
+    ]
+  },
+  {
+    "id": "barrier12",
+    "name": "İkiz Halkalar",
+    "barriers": [
+      { "shape": "circle", "x": 430, "y": 170, "radius": 52 },
+      { "shape": "circle", "x": 850, "y": 170, "radius": 52 }
+    ]
   }
 ]

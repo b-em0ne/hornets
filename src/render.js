@@ -493,9 +493,45 @@ export function createRenderer(canvas, heads = []) {
   function drawBarriers(state) {
     const layout = getBarrierLayout(state.barrierLayout);
     if (!layout || !layout.barriers.length) return;
-    for (const rect of layout.barriers) {
-      const y = G - (G - rect.y) * view.k;
-      const h = rect.height * view.k;
+    for (const barrier of layout.barriers) {
+      if (barrier.shape === 'circle') {
+        const cy = G - (G - barrier.y) * view.k;
+        const rx = barrier.radius;
+        const ry = barrier.radius * view.k;
+        ctx.save();
+        const fill = ctx.createLinearGradient(0, cy - ry, 0, cy + ry);
+        fill.addColorStop(0, '#3a5a72');
+        fill.addColorStop(1, '#152532');
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = '#93bdd8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(barrier.x, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Glossy upper rim, twin yellow rivets and a bolted centre hub.
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(barrier.x, cy, Math.max(1, rx - 7), Math.max(1, ry - 7), 0, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(barrier.x - rx * 0.45, cy, 3, 0, Math.PI * 2);
+        ctx.arc(barrier.x + rx * 0.45, cy, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(147, 189, 216, 0.32)';
+        ctx.strokeStyle = 'rgba(147, 189, 216, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(barrier.x, cy, Math.max(3, Math.min(rx, ry) * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      const y = G - (G - barrier.y) * view.k;
+      const h = barrier.height * view.k;
       const radius = Math.min(10, h / 2);
       ctx.save();
       const fill = ctx.createLinearGradient(0, y, 0, y + h);
@@ -504,15 +540,15 @@ export function createRenderer(canvas, heads = []) {
       ctx.fillStyle = fill;
       ctx.strokeStyle = '#93bdd8';
       ctx.lineWidth = 2.5;
-      roundRect(ctx, rect.x, y, rect.width, h, radius);
+      roundRect(ctx, barrier.x, y, barrier.width, h, radius);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.fillRect(rect.x + 8, y + 3.5, rect.width - 16, 2);
+      ctx.fillRect(barrier.x + 8, y + 3.5, barrier.width - 16, 2);
       ctx.fillStyle = '#ffd166';
       ctx.beginPath();
-      ctx.arc(rect.x + 12, y + h / 2, 3, 0, Math.PI * 2);
-      ctx.arc(rect.x + rect.width - 12, y + h / 2, 3, 0, Math.PI * 2);
+      ctx.arc(barrier.x + 12, y + h / 2, 3, 0, Math.PI * 2);
+      ctx.arc(barrier.x + barrier.width - 12, y + h / 2, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

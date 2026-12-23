@@ -338,13 +338,38 @@ function collideArena(ball, h) {
   return grounded;
 }
 
-// Ball-only barrier collision (circle vs axis-aligned rectangle). Players are
-// intentionally excluded: layouts must keep barriers above head reach.
+// Ball-only barrier collision (circle vs axis-aligned rectangle or circle).
+// Players are intentionally excluded: layouts must keep barriers above head
+// reach.
 function collideBarriers(ball, barriers, h) {
   if (!barriers || !barriers.length) return;
   const R = C.ball.radius;
   const e = C.ball.wallBounce;
-  for (const rect of barriers) {
+  for (const barrier of barriers) {
+    if (barrier.shape === 'circle') {
+      const dx = ball.x - barrier.x;
+      const dy = ball.y - barrier.y;
+      const minDist = R + barrier.radius;
+      const distSq = dx * dx + dy * dy;
+      if (distSq >= minDist * minDist) continue;
+      const dist = Math.sqrt(distSq);
+      let nx = 0;
+      let ny = -1;
+      if (dist > 1e-6) {
+        nx = dx / dist;
+        ny = dy / dist;
+      }
+      const depth = minDist - dist;
+      ball.x += nx * depth;
+      ball.y += ny * depth;
+      const vn = ball.vx * nx + ball.vy * ny;
+      if (vn < 0) {
+        ball.vx -= (1 + e) * vn * nx;
+        ball.vy -= (1 + e) * vn * ny;
+      }
+      continue;
+    }
+    const rect = barrier;
     const nearestX = clamp(ball.x, rect.x, rect.x + rect.width);
     const nearestY = clamp(ball.y, rect.y, rect.y + rect.height);
     let dx = ball.x - nearestX;

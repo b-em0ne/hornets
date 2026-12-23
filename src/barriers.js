@@ -1,5 +1,6 @@
-// Ball-only obstacle layouts. Loaded from assets/barriers/barriers.json; player
-// bodies never collide with barriers (barriers must sit above head reach).
+// Ball-only obstacle layouts (axis-aligned rectangles and circular bumpers).
+// Loaded from assets/barriers/barriers.json; player bodies never collide with
+// barriers (barriers must sit above head reach).
 import { CONFIG } from './config.js';
 
 const FALLBACK_LAYOUTS = [
@@ -80,34 +81,111 @@ const FALLBACK_LAYOUTS = [
     name: 'Alçak Köprü',
     barriers: [{ x: 420, y: 284, width: 440, height: 26 }],
   },
+  {
+    id: 'barrier11',
+    name: 'Orta Halka',
+    barriers: [{ shape: 'circle', x: 640, y: 180, radius: 56 }],
+  },
+  {
+    id: 'barrier12',
+    name: 'İkiz Halkalar',
+    barriers: [
+      { shape: 'circle', x: 430, y: 170, radius: 52 },
+      { shape: 'circle', x: 850, y: 170, radius: 52 },
+    ],
+  },
 ];
 
 export const DEFAULT_BARRIER_LAYOUT = 'none';
 const layouts = new Map();
 let ordered = [];
 
-function normalizeRect(raw) {
+function normalizeBarrier(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (raw.shape === 'circle' || raw.radius !== undefined) {
+    const circle = {
+      shape: 'circle',
+      x: Number(raw.x),
+      y: Number(raw.y),
+      radius: Number(raw.radius),
+    };
+    if (![circle.x, circle.y, circle.radius].every(Number.isFinite)) return null;
+    if (circle.radius <= 0) return null;
+    return circle;
+  }
   const rect = {
+    shape: 'rect',
     x: Number(raw.x),
     y: Number(raw.y),
     width: Number(raw.width),
     height: Number(raw.height),
   };
-  if (!Object.values(rect).every(Number.isFinite)) return null;
+  if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return null;
   if (rect.width <= 0 || rect.height <= 0) return null;
   return rect;
 }
 
 function normalizeLayout(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
-  const rects = Array.isArray(raw.barriers)
-    ? raw.barriers.map(normalizeRect).filter(Boolean)
+  const shapes = Array.isArray(raw.barriers)
+    ? raw.barriers.map(normalizeBarrier).filter(Boolean)
     : [];
   return {
     id: raw.id,
     name: typeof raw.name === 'string' && raw.name ? raw.name : raw.id,
-    barriers: rects,
+    barriers: shapes,
+  };
+}
+
+function barrierBounds(barrier) {
+  if (barrier.shape === 'circle') {
+    return {
+      left: barrier.x - barrier.radius,
+      right: barrier.x + barrier.radius,
+      top: barrier.y - barrier.radius,
+      bottom: barrier.y + barrier.radius,
+    };
+  }
+  return {
+    left: barrier.x,
+    right: barrier.x + barrier.width,
+    top: barrier.y,
+    bottom: barrier.y + barrier.height,
+  };
+}
+
+function sameBarrier(a, b) {
+  if ((a.shape || 'rect') !== (b.shape || 'rect')) return false;
+  if (a.shape === 'circle') {
+    return (
+      Math.abs(a.x - b.x) < 1e-6 &&
+      Math.abs(a.y - b.y) < 1e-6 &&
+      Math.abs(a.radius - b.radius) < 1e-6
+    );
+  }
+  return (
+    Math.abs(a.x - b.x) < 1e-6 &&
+    Math.abs(a.y - b.y) < 1e-6 &&
+    Math.abs(a.width - b.width) < 1e-6 &&
+    Math.abs(a.height - b.height) < 1e-6
+  );
+}
+
+function mirrorBarrier(barrier, width) {
+  if (barrier.shape === 'circle') {
+    return {
+      shape: 'circle',
+      x: width - barrier.x,
+      y: barrier.y,
+      radius: barrier.radius,
+    };
+  }
+  return {
+    shape: 'rect',
+    x: width - barrier.x - barrier.width,
+    y: barrier.y,
+    width: barrier.width,
+    height: barrier.height,
   };
 }
 
@@ -125,50 +203,43 @@ export function maxBarrierBottomY(config = CONFIG) {
 
 export function validateBarrierLayout(layout, config = CONFIG, warn = console.warn) {
   const issues = [];
-  const rects = layout?.barriers || [];
+  const shapes = layout?.barriers || [];
   const W = config.world.width;
   const ceiling = config.field.ceilingY;
   const ballDiameter = config.ball.radius * 2;
   const maxBottom = maxBarrierBottomY(config);
   const sideMargin = config.barriers.sideMargin;
 
-  for (const [index, rect] of rects.entries()) {
-    if (rect.y + rect.height > maxBottom + 1e-6) {
+  for (const [index, barrier] of shapes.entries()) {
+    const bounds = barrierBounds(barrier);
+    if (bounds.bottom > maxBottom + 1e-6) {
       issues.push(
-        `barrier ${index} lowest edge ${rect.y + rect.height} is below max reach-safe ${maxBottom.toFixed(2)}`,
+        `barrier ${index} lowest edge ${bounds.bottom} is below max reach-safe ${maxBottom.toFixed(2)}`,
       );
     }
-    if (rect.y - ceiling <= ballDiameter) {
+    if (bounds.top - ceiling <= ballDiameter) {
       issues.push(`barrier ${index} ceiling gap is not larger than the ball`);
     }
-    if (rect.x < sideMargin || rect.x + rect.width > W - sideMargin) {
+    if (bounds.left < sideMargin || bounds.right > W - sideMargin) {
       issues.push(`barrier ${index} is too close to the goals/walls`);
     }
-    const mirror = {
-      x: W - rect.x - rect.width,
-      y: rect.y,
-      width: rect.width,
-      height: rect.height,
-    };
-    const hasMirror = rects.some(
-      (other) =>
-        Math.abs(other.x - mirror.x) < 1e-6 &&
-        Math.abs(other.y - mirror.y) < 1e-6 &&
-        Math.abs(other.width - mirror.width) < 1e-6 &&
-        Math.abs(other.height - mirror.height) < 1e-6,
-    );
+    const mirror = mirrorBarrier(barrier, W);
+    const hasMirror = shapes.some((other) => sameBarrier(other, mirror));
     if (!hasMirror) {
       issues.push(`barrier ${index} breaks left-right symmetry`);
     }
   }
 
-  const sorted = [...rects].sort((a, b) => a.x - b.x);
+  const sorted = [...shapes].sort(
+    (a, b) => barrierBounds(a).left - barrierBounds(b).left,
+  );
   let previousRight = 0;
-  for (const rect of sorted) {
-    if (rect.x - previousRight <= ballDiameter) {
+  for (const barrier of sorted) {
+    const bounds = barrierBounds(barrier);
+    if (bounds.left - previousRight <= ballDiameter) {
       issues.push('horizontal gap between barriers/wall is not larger than the ball');
     }
-    previousRight = rect.x + rect.width;
+    previousRight = bounds.right;
   }
   if (sorted.length && W - previousRight <= ballDiameter) {
     issues.push('horizontal gap to the right wall is not larger than the ball');
@@ -229,11 +300,17 @@ export function pickBarrierLayout(seed, excludeId = null) {
   return pool[Math.floor(roll * pool.length) % pool.length].id;
 }
 
-export function circleHitsBarrier(x, y, radius, rect, margin = 0) {
-  const left = rect.x - margin;
-  const top = rect.y - margin;
-  const right = rect.x + rect.width + margin;
-  const bottom = rect.y + rect.height + margin;
+export function circleHitsBarrier(x, y, radius, barrier, margin = 0) {
+  if (barrier.shape === 'circle') {
+    const dx = x - barrier.x;
+    const dy = y - barrier.y;
+    const reach = radius + barrier.radius + margin;
+    return dx * dx + dy * dy <= reach * reach;
+  }
+  const left = barrier.x - margin;
+  const top = barrier.y - margin;
+  const right = barrier.x + barrier.width + margin;
+  const bottom = barrier.y + barrier.height + margin;
   const nearestX = Math.min(Math.max(x, left), right);
   const nearestY = Math.min(Math.max(y, top), bottom);
   const dx = x - nearestX;

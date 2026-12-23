@@ -145,6 +145,101 @@ test('ball bounces off a barrier while players ignore barriers', () => {
   assert(headTop > maxBarrierBottomY(), 'player head reached barrier zone');
 });
 
+test('circular barrier layouts appear in rotation and bounce the ball cleanly', () => {
+  const layouts = getBarrierLayouts();
+  const circular = layouts.filter((layout) =>
+    layout.barriers.some((barrier) => barrier.shape === 'circle'),
+  );
+  assert(circular.length >= 2, 'expected circular barrier layouts in the rotation');
+  const circle = getBarrierRects('barrier11')[0];
+  assertEqual(circle.shape, 'circle', 'barrier11 should be circular');
+  const R = C.ball.radius;
+
+  // Fire the ball upward into the bottom of the circle: it must bounce down
+  // without passing through the lower arc.
+  let state = createMatch({ phase: 'playing', barrierLayout: 'barrier11' });
+  state = {
+    ...state,
+    ball: {
+      ...state.ball,
+      x: circle.x,
+      y: circle.y + circle.radius + R + 90,
+      vx: 0,
+      vy: -750,
+    },
+  };
+  let minY = state.ball.y;
+  let bouncedDown = false;
+  for (let i = 0; i < 60; i += 1) {
+    state = stepPhysics(state, IDLE_INPUTS);
+    minY = Math.min(minY, state.ball.y);
+    if (state.ball.vy > 0) bouncedDown = true;
+  }
+  assert(
+    minY >= circle.y + circle.radius + R - 1,
+    `ball tunnelled into circle to y=${minY}`,
+  );
+  assert(bouncedDown, 'ball did not bounce off the circular barrier');
+
+  // Roll into the left side: the normal impulse must reverse vx and keep the
+  // ball outside the circular boundary.
+  let side = createMatch({ phase: 'playing', barrierLayout: 'barrier11' });
+  side = {
+    ...side,
+    ball: {
+      ...side.ball,
+      x: circle.x - circle.radius - R - 70,
+      y: circle.y,
+      vx: 1000,
+      vy: 0,
+    },
+  };
+  let maxX = side.ball.x;
+  let reversed = false;
+  for (let i = 0; i < 50; i += 1) {
+    side = stepPhysics(side, IDLE_INPUTS);
+    maxX = Math.max(maxX, side.ball.x);
+    if (side.ball.vx < 0) reversed = true;
+    const dx = side.ball.x - circle.x;
+    const dy = side.ball.y - circle.y;
+    const minDist = circle.radius + R - 1.5;
+    assert(
+      dx * dx + dy * dy >= minDist * minDist || dx > 0,
+      'ball ended up inside the circular barrier',
+    );
+  }
+  assert(reversed, 'ball did not bounce back off the circular barrier side');
+  assert(maxX <= circle.x - circle.radius - R + 2, `ball penetrated circular side to x=${maxX}`);
+});
+
+test('circular barriers obey the same symmetry and reach validation rules', () => {
+  const ok = {
+    id: 'circle-ok',
+    barriers: [{ shape: 'circle', x: 640, y: 180, radius: 56 }],
+  };
+  assertEqual(validateBarrierLayout(ok, CONFIG, () => {}), [], 'centred circle should be valid');
+
+  const asymmetric = {
+    id: 'circle-asymmetric',
+    barriers: [{ shape: 'circle', x: 500, y: 180, radius: 56 }],
+  };
+  const asymmetricIssues = validateBarrierLayout(asymmetric, CONFIG, () => {});
+  assert(
+    asymmetricIssues.some((issue) => issue.includes('symmetry')),
+    'off-centre single circle must break symmetry',
+  );
+
+  const tooLow = {
+    id: 'circle-low',
+    barriers: [{ shape: 'circle', x: 640, y: 320, radius: 56 }],
+  };
+  const lowIssues = validateBarrierLayout(tooLow, CONFIG, () => {});
+  assert(
+    lowIssues.some((issue) => issue.includes('max reach-safe')),
+    'circle dipping into head reach must be rejected',
+  );
+});
+
 test('pickups never spawn inside barriers', () => {
   const layoutIds = getBarrierLayouts()
     .filter((layout) => layout.barriers.length > 0)
