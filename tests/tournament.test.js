@@ -21,6 +21,7 @@ import {
   setMatchRendezvous,
   setTournamentBotDifficulty,
   setTournamentHead,
+  setTournamentMatchSeconds,
   setTournamentReady,
   simulatePenaltyShootout,
   slotsForHumans,
@@ -68,10 +69,11 @@ test('tournament room starts as a serialisable lobby owned by the host', () => {
   assertEqual(room.code, 'ABCDE');
   assertEqual(room.hostId, 'token-host');
   assertEqual(room.settings.botDifficulty, 'hard');
+  assertEqual(room.settings.matchSeconds, T.tournamentMatchSeconds);
   assertEqual(room.players.length, 1);
   const host = room.players[0];
   assertEqual(host.id, 'token-host');
-  assertEqual(host.name, 'Oyuncu 1');
+  assertEqual(host.name, 'metin', 'default display name is the character id');
   assertEqual(host.head, 'metin');
   assert(host.isHost && !host.isBot && !host.ready, 'host starts unready');
   assertEqual(JSON.parse(JSON.stringify(room)), room, 'room must round-trip JSON');
@@ -90,25 +92,30 @@ test('joining, ready, head and bot-difficulty lobby rules', () => {
   assertEqual(original.revision, 0, 'inputs must not mutate');
   assertEqual(getTournamentLobbyInfo(original).humans, 1, 'input list must not mutate');
   room = result.state;
-  assertEqual(room.players.map((player) => player.name), ['Oyuncu 1', 'Oyuncu 2']);
+  assertEqual(room.players.map((player) => player.name), ['metin', 'emre']);
   assertEqual(room.players[1].head, 'emre');
   assertEqual(joinTournamentRoom(room, { id: 'g1', head: 'emre' }).error, 'duplicate');
+  const named = joinTournamentRoom(room, { id: 'named', head: 'metin', name: 'Emre' });
+  assert(named.ok);
+  assertEqual(named.state.players[2].name, 'Emre', 'display name can override the head id');
+  room = leaveTournamentRoom(named.state, 'named').state;
 
-  // Unique names after a middle player leaves.
+  // Character names identify players after someone leaves.
   let third = joinTournamentRoom(room, { id: 'g2', head: 'abbas' });
   assert(third.ok);
   room = third.state;
-  assertEqual(room.players[2].name, 'Oyuncu 3');
+  assertEqual(room.players[2].name, 'abbas');
   room = leaveTournamentRoom(room, 'g1').state;
-  assertEqual(room.players.map((player) => player.name), ['Oyuncu 1', 'Oyuncu 3']);
+  assertEqual(room.players.map((player) => player.name), ['metin', 'abbas']);
   third = joinTournamentRoom(room, { id: 'g3', head: 'caner' });
   assert(third.ok);
   room = third.state;
-  assertEqual(room.players[2].name, 'Oyuncu 4');
+  assertEqual(room.players[2].name, 'caner');
 
   const revision = room.revision;
   room = setTournamentHead(room, 'g3', 'burak').state;
   assertEqual(room.players[2].head, 'burak');
+  assertEqual(room.players[2].name, 'burak', 'head change updates display name');
   assert(room.revision > revision, 'change must bump revision');
   room = setTournamentReady(room, 'g3', true).state;
   assertEqual(readyHumanCount(room), 1);
@@ -124,6 +131,14 @@ test('joining, ready, head and bot-difficulty lobby rules', () => {
   room = setTournamentBotDifficulty(room, 'h', 'expert').state;
   assertEqual(room.settings.botDifficulty, 'expert');
   assertEqual(setTournamentBotDifficulty(room, 'h', 'mixed').state.settings.botDifficulty, 'mixed');
+
+  // Host chooses tournament match length (40/60/90); guests cannot change it.
+  assertEqual(setTournamentMatchSeconds(room, 'g3', 60).error, 'host-only');
+  assertEqual(setTournamentMatchSeconds(room, 'h', 12).error, 'invalid');
+  const timed = setTournamentMatchSeconds(room, 'h', 60);
+  assert(timed.ok);
+  assertEqual(timed.state.settings.matchSeconds, 60);
+  room = timed.state;
 
   // Host leaving cancels; guest leaving removes the lobby entry.
   const hostLeave = leaveTournamentRoom(room, 'h');
@@ -309,12 +324,17 @@ test('host/client lobby connects through star transport, syncs ready/head/diffic
   assertEqual(host.latest().state.players.length, 1);
 
   const guest = makeSide(bus, 'guest');
-  guest.net.joinRoom({ code: 'abcde', token: 'guest-1', head: 'emre' });
+  guest.net.joinRoom({ code: 'abcde', token: 'guest-1', head: 'emre', name: 'Emre' });
   await flush();
   assert(guest.latest(), 'guest should receive welcome state');
   assertEqual(guest.latest().localId, 'guest-1');
   assertEqual(guest.latest().state.code, 'ABCDE');
   assertEqual(guest.latest().state.players.map((player) => player.head), ['metin', 'emre']);
+  assertEqual(
+    guest.latest().state.players.map((player) => player.name),
+    ['metin', 'Emre'],
+    'players show character names, not Oyuncu 1/2',
+  );
   assertEqual(host.latest().state.players.length, 2, 'host state includes joined guest');
 
   guest.net.setReady(true);
@@ -329,6 +349,11 @@ test('host/client lobby connects through star transport, syncs ready/head/diffic
   host.net.setBotDifficulty('hard');
   await flush();
   assertEqual(guest.latest().state.settings.botDifficulty, 'hard');
+
+  host.net.setMatchSeconds(60);
+  await flush();
+  assertEqual(host.latest().state.settings.matchSeconds, 60);
+  assertEqual(guest.latest().state.settings.matchSeconds, 60);
 
   host.net.setReady(true);
   await flush();
@@ -541,6 +566,15 @@ test('tournament start fills bots, spreads bots across round 1 and is determinis
       assertEqual(a.rng, b.rng, 'rng state deterministic');
     }
   }
+});
+
+test('host match length setting carries into started tournament', () => {
+  let room = lobbyWithHumans(2, { seed: 3 });
+  room = setTournamentMatchSeconds(room, 'h0', 40).state;
+  assertEqual(room.settings.matchSeconds, 40);
+  const started = startTournament(room, 1000, { heads: TEST_HEADS }).state;
+  assertEqual(started.settings.matchSeconds, 40, 'match duration survives tournament start');
+  assertEqual(started.phase, TOURNAMENT_PHASES.ROUND);
 });
 
 test('bot difficulty fixed and mixed settings resolve per host choice', () => {

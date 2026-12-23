@@ -560,10 +560,12 @@ export function createUI({
           `tournament-player${player.id === localId ? ' is-local' : ''}`,
         );
         const main = makeEl('div', 'tournament-player-main');
-        const head = heads.find((item) => item.id === player.head);
         main.append(
-          makeEl('span', 'tournament-player-name', `${player.name}${player.id === localId ? ' \u00b7 Sen' : ''}`),
-          makeEl('span', 'tournament-player-sub', `Kafa: ${head?.name || 'Metin'}`),
+          makeEl(
+            'span',
+            'tournament-player-name',
+            `${player.name}${player.id === localId ? ' \u00b7 Sen' : ''}`,
+          ),
         );
         const badges = makeEl('div', 'tournament-badges');
         if (player.isHost) {
@@ -619,12 +621,30 @@ export function createUI({
         settingsRow.append(chip);
       }
       settings.append(settingsRow);
+      const timeRow = makeEl('div', 'difficulty');
+      timeRow.setAttribute('role', 'group');
+      timeRow.setAttribute('aria-label', 'Maç süresi');
+      timeRow.append(makeEl('span', 'difficulty-label', 'Maç süresi'));
+      for (const seconds of CONFIG.match.durationOptions) {
+        const chip = makeEl(
+          'button',
+          `chip${state.settings.matchSeconds === seconds ? ' is-active' : ''}`,
+          `${seconds} sn`,
+        );
+        chip.type = 'button';
+        chip.dataset.tournamentAction = 'set-match-seconds';
+        chip.dataset.tournamentArg = String(seconds);
+        chip.disabled = !isHost;
+        chip.setAttribute('aria-pressed', String(state.settings.matchSeconds === seconds));
+        timeRow.append(chip);
+      }
+      settings.append(timeRow);
       if (!isHost) {
         settings.append(
           makeEl(
             'p',
             'menu-note',
-            `Bot zorluğunu ev sahibi seçer: ${tournamentDifficultyName(state.settings.botDifficulty)}`,
+            `Bot zorluğu: ${tournamentDifficultyName(state.settings.botDifficulty)} \u00b7 Maç süresi: ${state.settings.matchSeconds} sn (ev sahibi seçer)`,
           ),
         );
       }
@@ -934,20 +954,17 @@ export function createUI({
           [third, 3, 'is-third'],
         ]) {
           const step = makeEl('div', `tournament-podium-step ${className}`);
+          const meta = player?.isBot
+            ? `${tournamentDifficultyName(player.difficulty)} bot`
+            : player?.id === localId
+              ? 'Sen'
+              : '';
           step.append(
             tournamentAvatar(player?.head),
             makeEl('strong', 'tournament-podium-name', player?.name || '?'),
-            makeEl(
-              'span',
-              'tournament-podium-meta',
-              player?.isBot
-                ? `${tournamentDifficultyName(player.difficulty)} bot`
-                : player?.id === localId
-                  ? 'Sen'
-                  : 'Oyuncu',
-            ),
-            makeEl('span', 'tournament-podium-place', `${place}.`),
           );
+          if (meta) step.append(makeEl('span', 'tournament-podium-meta', meta));
+          step.append(makeEl('span', 'tournament-podium-place', `${place}.`));
           steps.append(step);
         }
         card.append(steps);

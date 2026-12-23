@@ -182,7 +182,9 @@ same token.
 - **Lobby:** 2–8 humans, each with a picked head and Ready toggle. **Start** is
   host-only and enabled when at least 2 humans are ready. The lobby shows the
   planned slots and how many bots will be added. The host picks bot difficulty:
-  Kolay / Orta / Zor / Uzman / Karışık (mixed picks per bot from the seeded RNG).
+  Kolay / Orta / Zor / Uzman / Karışık (mixed picks per bot from the seeded RNG)
+  and match duration: **40 / 60 / 90 sn**. Player labels are the chosen character
+  names (e.g. Emre, Burak), not “Player 1 / Player 2”.
 - **Bracket:** 1–4 humans fill the smallest 4-team bracket (rest bots); 5–8
   fill 8 (rest bots). The seeded shuffle spreads bots across distinct round-1
   pairs whenever possible, so bots do not meet each other in round 1 when it
@@ -199,8 +201,9 @@ same token.
   score once both humans agree, otherwise uses the match host's score and logs
   a warning. Human-vs-bot is played locally against the existing bot; bot-vs-bot
   is simulated by the host with the League simulation and seeded RNG. Match
-  length is `CONFIG.tournament.tournamentMatchSeconds` (default 90 s).
-  Augments follow normal match rules.
+  length is the host's lobby choice (`state.settings.matchSeconds`, default
+  `CONFIG.tournament.tournamentMatchSeconds`, 90 s). Augments follow normal
+  match rules.
 - **Knockout finish:** matches use golden goal with a `knockoutGoldenGoalSeconds`
   (30 s) limit. If still level, the host decides a seeded coin-flip penalty
   shootout (5 kicks each, sudden death) shown as a simple text box on the result
@@ -770,3 +773,9 @@ sustained 144 Hz play on a real device.
   window, host-disconnect cancellation (no host migration) and error/retry
   polish. Added `src/tournament.js`, `src/tournament-net.js`, tests and README
   docs; SW cache `v5.0.53`; 128 tests pass (headless with fake PeerJS bus).
+
+- **Tournament names + match duration** - player labels now use the chosen
+  character/head name (e.g. Emre, Burak) everywhere instead of Oyuncu 1/2.
+  Host can pick tournament match duration 40 / 60 / 90 sn in the lobby (synced
+  to all clients and used for human/h2h matches). SW cache `v5.0.54`; 129 tests
+  pass.

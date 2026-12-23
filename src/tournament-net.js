@@ -12,6 +12,7 @@ import {
   reconnectTournamentPlayer,
   setTournamentBotDifficulty,
   setTournamentHead,
+  setTournamentMatchSeconds,
   setTournamentReady,
 } from './tournament.js';
 
@@ -21,6 +22,11 @@ const DEFAULT_VERSION = T.protocolVersion;
 
 function cleanHead(value) {
   return typeof value === 'string' && value ? value : DEFAULT_HEAD_ID;
+}
+
+function cleanName(value, fallbackHead) {
+  const fallback = cleanHead(fallbackHead);
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback;
 }
 
 function errorText(reason, detail = '') {
@@ -290,6 +296,7 @@ export function createTournamentNet(options = {}) {
       const joined = joinTournamentRoom(roomState, {
         id: token,
         head: cleanHead(data.head),
+        name: cleanName(data.name, data.head),
       });
       if (!joined.ok) {
         rejectConnection(entry.conn, joined.error);
@@ -377,11 +384,12 @@ export function createTournamentNet(options = {}) {
     });
   }
 
-  function hostRoom({ token, head = DEFAULT_HEAD_ID, botDifficulty, seed } = {}) {
+  function hostRoom({ token, head = DEFAULT_HEAD_ID, name = '', botDifficulty, matchSeconds, seed } = {}) {
     teardown();
     role = 'host';
     localId = String(token || 'host');
     const ownHead = cleanHead(head);
+    const ownName = cleanName(name, ownHead);
     const roomSeed = seed !== undefined ? seed : randomSeed();
     code = null;
     hostConn = null;
@@ -419,7 +427,9 @@ export function createTournamentNet(options = {}) {
           code,
           hostId: localId,
           hostHead: ownHead,
+          hostName: ownName,
           botDifficulty,
+          matchSeconds,
           seed: roomSeed,
         });
         emit('onRoomCode', code);
@@ -548,6 +558,7 @@ export function createTournamentNet(options = {}) {
         v: VERSION,
         token: localId,
         head: hostHead,
+        name: hostName,
       });
     };
     target.on('open', opened);
@@ -571,8 +582,9 @@ export function createTournamentNet(options = {}) {
   }
 
   let hostHead = DEFAULT_HEAD_ID;
+  let hostName = '';
 
-  function joinRoom({ code: rawCode, token, head = DEFAULT_HEAD_ID } = {}) {
+  function joinRoom({ code: rawCode, token, head = DEFAULT_HEAD_ID, name = '' } = {}) {
     const normalized = normalizeCode(rawCode);
     if (!isValidCode(normalized)) {
       emit(
@@ -586,6 +598,7 @@ export function createTournamentNet(options = {}) {
     role = 'guest';
     localId = String(token || 'guest');
     hostHead = cleanHead(head);
+    hostName = cleanName(name, hostHead);
     code = normalized;
     hostConn = null;
     if (typeof options.peerFactory !== 'function') {
@@ -681,6 +694,10 @@ export function createTournamentNet(options = {}) {
     return hostAction((state) => setTournamentBotDifficulty(state, localId, value)).ok;
   }
 
+  function setMatchSeconds(value) {
+    return hostAction((state) => setTournamentMatchSeconds(state, localId, value)).ok;
+  }
+
   function leave() {
     if (role === 'guest') {
       if (hostConn && roomState) send(hostConn, { t: 'leave' });
@@ -717,6 +734,7 @@ export function createTournamentNet(options = {}) {
     setReady,
     setHead,
     setBotDifficulty,
+    setMatchSeconds,
     leave,
     close,
     commitState: commitHostState,

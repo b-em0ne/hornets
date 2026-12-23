@@ -32,6 +32,11 @@ export function normalizeBotDifficulty(value) {
   return T.botDifficulties.includes(value) ? value : T.defaultBotDifficulty;
 }
 
+export function normalizeTournamentMatchSeconds(value) {
+  const seconds = Math.round(Number(value));
+  return CONFIG.match.durationOptions.includes(seconds) ? seconds : T.tournamentMatchSeconds;
+}
+
 // Unknown/absent map ids fall back to the first/default League map entry.
 export function resolveTournamentMapEntry(mapId, maps = []) {
   const pool =
@@ -94,10 +99,15 @@ export function createTournamentRoom({
   code = '',
   hostId,
   hostHead = DEFAULT_HEAD_ID,
+  hostName = '',
   botDifficulty = T.defaultBotDifficulty,
+  matchSeconds = T.tournamentMatchSeconds,
   seed = 1,
 } = {}) {
   const id = String(hostId || 'host');
+  const head = hostHead || DEFAULT_HEAD_ID;
+  const name =
+    typeof hostName === 'string' && hostName.trim() ? hostName.trim() : head;
   return {
     version: T.stateVersion,
     code: String(code || ''),
@@ -105,13 +115,14 @@ export function createTournamentRoom({
     phase: TOURNAMENT_PHASES.LOBBY,
     settings: {
       botDifficulty: normalizeBotDifficulty(botDifficulty),
+      matchSeconds: normalizeTournamentMatchSeconds(matchSeconds),
     },
     players: [
       {
         id,
         number: 1,
-        name: 'Oyuncu 1',
-        head: hostHead || DEFAULT_HEAD_ID,
+        name,
+        head,
         isHost: true,
         isBot: false,
         ready: false,
@@ -131,7 +142,7 @@ export function createTournamentRoom({
   };
 }
 
-export function joinTournamentRoom(state, { id, head = DEFAULT_HEAD_ID } = {}) {
+export function joinTournamentRoom(state, { id, head = DEFAULT_HEAD_ID, name = '' } = {}) {
   if (!state) return fail('invalid');
   if (state.phase !== TOURNAMENT_PHASES.LOBBY) return fail('started');
   const playerId = String(id || '');
@@ -140,11 +151,12 @@ export function joinTournamentRoom(state, { id, head = DEFAULT_HEAD_ID } = {}) {
   const humans = humanPlayers(state);
   if (humans.length >= T.maxPlayers) return fail('full');
   const number = humans.reduce((max, player) => Math.max(max, player.number || 0), 0) + 1;
+  const headId = head || DEFAULT_HEAD_ID;
   const player = {
     id: playerId,
     number,
-    name: `Oyuncu ${number}`,
-    head: head || DEFAULT_HEAD_ID,
+    name: typeof name === 'string' && name.trim() ? name.trim() : headId,
+    head: headId,
     isHost: false,
     isBot: false,
     ready: false,
@@ -169,15 +181,19 @@ export function setTournamentReady(state, id, ready) {
   );
 }
 
-export function setTournamentHead(state, id, head) {
+export function setTournamentHead(state, id, head, name = '') {
   if (!state || state.phase !== TOURNAMENT_PHASES.LOBBY) return fail('started');
   const player = getTournamentPlayer(state, id);
   if (!player || player.isBot) return fail('not-found');
   if (typeof head !== 'string' || !head) return fail('invalid');
-  if (player.head === head) return ok(state);
+  const playerName =
+    typeof name === 'string' && name.trim() ? name.trim() : head;
+  if (player.head === head && player.name === playerName) return ok(state);
   return ok(
     bump(state, {
-      players: state.players.map((row) => (row.id === id ? { ...row, head } : row)),
+      players: state.players.map((row) =>
+        row.id === id ? { ...row, head, name: playerName } : row,
+      ),
     }),
   );
 }
@@ -188,6 +204,15 @@ export function setTournamentBotDifficulty(state, actorId, difficulty) {
   if (!T.botDifficulties.includes(difficulty)) return fail('invalid');
   if (state.settings.botDifficulty === difficulty) return ok(state);
   return ok(bump(state, { settings: { ...state.settings, botDifficulty: difficulty } }));
+}
+
+export function setTournamentMatchSeconds(state, actorId, seconds) {
+  if (!state || state.phase !== TOURNAMENT_PHASES.LOBBY) return fail('started');
+  if (!isTournamentHost(state, actorId)) return fail('host-only');
+  const value = Math.round(Number(seconds));
+  if (!CONFIG.match.durationOptions.includes(value)) return fail('invalid');
+  if (state.settings.matchSeconds === value) return ok(state);
+  return ok(bump(state, { settings: { ...state.settings, matchSeconds: value } }));
 }
 
 // Leaving the lobby: the host leaving ends the room, any guest is removed.

@@ -634,7 +634,12 @@ function startTournamentCreateConnection(head) {
     retryable: true,
     cancelLabel: 'İptal',
   });
-  net.hostRoom({ token: getTournamentToken(), head });
+  net.hostRoom({
+    token: getTournamentToken(),
+    head,
+    name: tournamentHeadName(head),
+    matchSeconds: CONFIG.tournament.tournamentMatchSeconds,
+  });
 }
 
 function openTournamentCreateFromHead(head) {
@@ -671,7 +676,12 @@ function startTournamentJoin(rawCode, head) {
     retryable: true,
     cancelLabel: 'İptal',
   });
-  net.joinRoom({ code, token: getTournamentToken(), head: head || tournamentJoinHead });
+  net.joinRoom({
+    code,
+    token: getTournamentToken(),
+    head: head || tournamentJoinHead,
+    name: tournamentHeadName(head || tournamentJoinHead),
+  });
 }
 
 function exitTournamentToMenu() {
@@ -759,6 +769,9 @@ function handleTournamentAction(action, arg = null, input = '') {
     case 'set-difficulty':
       if (tournamentNet?.isHost()) tournamentNet.setBotDifficulty(arg);
       break;
+    case 'set-match-seconds':
+      if (tournamentNet?.isHost()) tournamentNet.setMatchSeconds(Number(arg));
+      break;
     case 'toggle-ready': {
       if (!tournamentNet || !tournamentState) break;
       const local = tournamentState.players.find((player) => player.id === tournamentLocalId);
@@ -818,6 +831,10 @@ function tournamentPlayerById(id) {
   return (tournamentState?.players || []).find((player) => player.id === id) || null;
 }
 
+function tournamentHeadName(headId) {
+  return heads.find((head) => head.id === headId)?.name || headId || DEFAULT_HEAD_ID;
+}
+
 function tournamentMapPool() {
   return Array.isArray(leagueMaps) && leagueMaps.length
     ? leagueMaps
@@ -843,7 +860,14 @@ function tournamentSeed() {
   return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
 }
 
-function tournamentGameState({ mode, heads: gameHeads, map, botDifficulty, seed }) {
+function tournamentGameState({
+  mode,
+  heads: gameHeads,
+  map,
+  botDifficulty,
+  seed,
+  matchSeconds = CONFIG.tournament.tournamentMatchSeconds,
+}) {
   const tps = CONFIG.loop.ticksPerSecond;
   return createMatch({
     phase: 'kickoff',
@@ -856,7 +880,7 @@ function tournamentGameState({ mode, heads: gameHeads, map, botDifficulty, seed 
     barrierLayout: map.barrierLayout || 'none',
     barrierLocked: true,
     seed,
-    durationTicks: Math.max(1, Math.round(CONFIG.tournament.tournamentMatchSeconds * tps)),
+    durationTicks: Math.max(1, Math.round(matchSeconds * tps)),
     goldenGoalEnabled: true,
     goldenGoalLimitTicks: Math.max(
       1,
@@ -1167,6 +1191,7 @@ function startTournamentBotMatch(matchId) {
     map,
     botDifficulty,
     seed,
+    matchSeconds: state.settings.matchSeconds,
   });
   startTournamentMatchSession(
     {
@@ -1216,11 +1241,12 @@ function startTournamentHostOnlineMatch(matchId) {
     ownHead: home.head,
     code: null,
     seed: tournamentSeed(),
+    matchSeconds: state.settings.matchSeconds,
   };
   tournamentOpenMatchId = matchId;
   tournamentResultMatchId = null;
   refreshTournamentView();
-  tournamentOnline.createRoom(home.head, CONFIG.tournament.tournamentMatchSeconds);
+  tournamentOnline.createRoom(home.head, state.settings.matchSeconds);
 }
 
 function startTournamentGuestOnlineMatch(matchId, code, mapId) {
@@ -1248,6 +1274,7 @@ function startTournamentGuestOnlineMatch(matchId, code, mapId) {
     ownHead: local.head,
     code,
     seed: 0,
+    matchSeconds: state.settings.matchSeconds,
   };
   tournamentOpenMatchId = matchId;
   tournamentResultMatchId = null;
@@ -1286,6 +1313,7 @@ function handleTournamentOnlineReady(info) {
     heads: [homeHead, awayHead],
     map,
     seed: setup.role === 'host' ? setup.seed || tournamentSeed() : 0,
+    matchSeconds: setup.matchSeconds || state.settings.matchSeconds,
   });
   startTournamentMatchSession({ ...setup, mapId: map.id, map, homeHead, awayHead }, game);
 }
