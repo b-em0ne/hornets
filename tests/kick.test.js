@@ -186,7 +186,7 @@ test('fire-shot is blocked while injured and keeps cooling down through kickoff'
   );
   const cooldown = state.players[0].fireShotCooldown;
   assert(cooldown > 0, 'fire-shot should start its cooldown');
-  state = { ...state, ball: { ...state.ball, x: -1, y: G - 80, vx: 0, vy: 0 } };
+  state = { ...state, ball: { ...state.ball, x: -(CONFIG.field.goalLineInset + 1), y: G - 80, vx: 0, vy: 0 } };
   state = advance(state, IDLE_INPUTS);
   assertEqual(state.phase, 'goal', 'goal phase');
   for (let i = 0; i < TIMING.goalPauseTicks + 1; i += 1) state = advance(state, IDLE_INPUTS);

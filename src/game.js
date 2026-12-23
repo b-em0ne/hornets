@@ -14,6 +14,9 @@ const DURATION_TICKS = Math.round(CONFIG.match.durationSeconds * TPS);
 const KICKOFF_TICKS = Math.max(1, Math.round(CONFIG.match.kickoffSeconds * TPS));
 const GOAL_PAUSE_TICKS = Math.max(1, Math.round(CONFIG.match.goalPauseSeconds * TPS));
 const GOAL_TOP = CONFIG.field.groundY - CONFIG.field.goalMouthHeight;
+const GOAL_LINE_INSET = CONFIG.field.goalLineInset;
+const LEFT_GOAL_LINE = -GOAL_LINE_INSET;
+const RIGHT_GOAL_LINE = CONFIG.world.width + GOAL_LINE_INSET;
 
 export const TIMING = Object.freeze({
   durationTicks: DURATION_TICKS,
@@ -140,8 +143,8 @@ export function advance(state, inputs) {
       let next = stepPhysics(state, applyAugmentInputRules(state, inputs));
       const events = [];
 
-      const leftGoal = next.ball.x < 0 && next.ball.y > GOAL_TOP;
-      const rightGoal = next.ball.x > CONFIG.world.width && next.ball.y > GOAL_TOP;
+      const leftGoal = next.ball.x < LEFT_GOAL_LINE && next.ball.y > GOAL_TOP;
+      const rightGoal = next.ball.x > RIGHT_GOAL_LINE && next.ball.y > GOAL_TOP;
 
       if (leftGoal || rightGoal) {
         const scorer = leftGoal ? 1 : 0;

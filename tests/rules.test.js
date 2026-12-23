@@ -7,6 +7,9 @@ const IDLE = { left: false, right: false, jump: false, kick: false };
 const IDLE_INPUTS = [{ ...IDLE }, { ...IDLE }];
 const W = CONFIG.world.width;
 const G = CONFIG.field.groundY;
+const GOAL_INSET = CONFIG.field.goalLineInset;
+const IN_LEFT_GOAL = -(GOAL_INSET + 1);
+const IN_RIGHT_GOAL = W + GOAL_INSET + 1;
 
 function step(state, ticks) {
   let next = state;
@@ -66,7 +69,7 @@ test('clock only runs during play', () => {
 
 test('a goal scores for the other player and pauses play', () => {
   let state = inPlay();
-  state = ballAt(state, -1, 600);
+  state = ballAt(state, IN_LEFT_GOAL, 600);
   const clock = state.clockTicks;
   state = advance(state, IDLE_INPUTS);
   assertEqual(state.phase, 'goal', 'goal phase');
@@ -75,9 +78,25 @@ test('a goal scores for the other player and pauses play', () => {
   assertEqual(state.clockTicks, clock, 'clock pauses during the goal');
 });
 
+test('goal line sits slightly inside each net', () => {
+  assert(GOAL_INSET > 0 && GOAL_INSET <= 12, 'goal line inset should stay small');
+  for (const x of [-GOAL_INSET + 0.5, W + GOAL_INSET - 0.5]) {
+    let state = ballAt(inPlay(), x, 600);
+    state = advance(state, IDLE_INPUTS);
+    assertEqual(state.phase, 'playing', `ball at ${x} must not score yet`);
+    assertEqual(state.score, [0, 0], 'no score before crossing the inset line');
+  }
+  let leftState = ballAt(inPlay(), IN_LEFT_GOAL, 600);
+  leftState = advance(leftState, IDLE_INPUTS);
+  assertEqual(leftState.score, [0, 1], 'crossing by more than the inset scores left');
+  let rightState = ballAt(inPlay(), IN_RIGHT_GOAL, 600);
+  rightState = advance(rightState, IDLE_INPUTS);
+  assertEqual(rightState.score, [1, 0], 'crossing by more than the inset scores right');
+});
+
 test('kickoff resets bodies but keeps the score and clock', () => {
   let state = inPlay();
-  state = ballAt(state, W + 1, 600);
+  state = ballAt(state, IN_RIGHT_GOAL, 600);
   state = advance(state, IDLE_INPUTS);
   assertEqual(state.score, [1, 0], 'left player scores in the right goal');
 
@@ -109,7 +128,7 @@ test('full time on a draw starts golden goal', () => {
 
 test('a golden goal ends the match immediately', () => {
   let state = inPlay({ clockTicks: 0, goldenGoal: true, score: [1, 1] });
-  state = ballAt(state, -1, 600);
+  state = ballAt(state, IN_LEFT_GOAL, 600);
   state = advance(state, IDLE_INPUTS);
   assertEqual(state.phase, 'goal', 'goal registered');
   assertEqual(state.score, [1, 2], 'score updated');
@@ -146,7 +165,7 @@ test('menu advance is inert', () => {
 });
 
 test('every phase survives a JSON round-trip', () => {
-  const goal = ballAt(inPlay(), -1, 600);
+  const goal = ballAt(inPlay(), IN_LEFT_GOAL, 600);
   const states = [
     createMatch(),
     createMatch({ phase: 'kickoff' }),
@@ -218,7 +237,7 @@ test('league match options carry duration, names and a locked barrier layout', (
 
   state = step(state, TIMING.kickoffTicks);
   assertEqual(state.phase, 'playing', 'match started');
-  state = ballAt(state, -1, 600);
+  state = ballAt(state, IN_LEFT_GOAL, 600);
   state = advance(state, IDLE_INPUTS);
   state = step(state, TIMING.goalPauseTicks);
   assertEqual(state.phase, 'kickoff', 'kickoff after goal');

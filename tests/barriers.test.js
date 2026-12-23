@@ -72,7 +72,13 @@ test('barrier layout changes after every goal and stays deterministic', () => {
   function scoreGoal(state) {
     const next = {
       ...state,
-      ball: { ...state.ball, x: CONFIG.world.width + 1, y: 600, vx: 0, vy: 0 },
+      ball: {
+        ...state.ball,
+        x: CONFIG.world.width + CONFIG.field.goalLineInset + 1,
+        y: 600,
+        vx: 0,
+        vy: 0,
+      },
     };
     let after = advance(next, IDLE_INPUTS);
     for (let i = 0; i < TIMING.goalPauseTicks; i += 1) after = advance(after, IDLE_INPUTS);

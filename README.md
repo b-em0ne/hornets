@@ -186,7 +186,7 @@ Each difficulty mixes a few tunable behaviours (all live in
 | Ball prediction | none | 0.13 s | 0.14 s | exact 2 s sim (walls, floor, ceiling, barriers) |
 | Mistake chance (and how far it wanders) | 42%, ±110 px | 14%, ±80 px | 2%, ±35 px | 0.8%, ±16 px |
 | Idle lapses | 55% of mistakes | 16% | 5% | 8% |
-| Stand-off from the ball | far (1.3× reach) | close (0.7×) | hugs it (0.62×) | 0.52× shooting / 0.82× clearing |
+| Stand-off from the ball | far (1.3× reach) | close (0.7×) | hugs it (0.62×) | 0.80× shooting / 0.82× clearing |
 | Holds the line against a shot | never | often | always | always |
 | Jumps for a high ball | rarely | sometimes | often | almost always (98%) |
 | Kick chance / reach | 18% / 0.6× | 85% / 0.92× | 95% / 1× | 100% / 1× |
@@ -224,8 +224,8 @@ remembered in `localStorage` (`hornets.difficulty`) and restored on the menu.
 ## Rules
 
 - 90 seconds per match, timed at 60 Hz.
-- Goals are carved into the side walls; the ball must fully cross the goal line
-  below the crossbar.
+- Goals are carved into the side walls; the ball must carry 10 px past the
+  painted goal line into the net (`field.goalLineInset`) below the crossbar.
 - Heads can follow the ball into the goal net while below the crossbar, but the
   goal line blocks them above the bar and the crossbar caps jumps inside the net.
 - A goal pauses play for 1.8 s, then a kickoff resets the ball and both players
@@ -388,8 +388,8 @@ The Expert suite checks that the trajectory predictor matches live ball physics
 through barrier, wall and floor bounces, that an injured Expert never sends kick
 input, and plays **20 seeded full Expert-vs-Hard matches** (10 seeds × both
 sides), printing win rates and average score; Expert must win clearly more than
-half but still lose matches (currently **15–5, 75% wins, average score
-21.35–15.35**).
+half but still lose matches (currently **13–7, 65% wins, average score
+14.80–13.45**).
 
 Head-to-head measurements that set the presets (full 90 s matches, four seeds,
 both sides swapped, eight matches per pairing):
@@ -401,7 +401,7 @@ both sides swapped, eight matches per pairing):
 | Medium vs Easy | 8–0 | 104–18 |
 | Beginner policy vs Easy | 7–0 (1 draw) | 79–28 |
 | Beginner policy vs Hard | 0–8 | 18–114 |
-| Expert vs Hard (20 full matches) | 15–5 | 427–307 |
+| Expert vs Hard (20 full matches) | 13–7 | 296–269 |
 
 ## Debug helpers (dev only)
 
@@ -678,3 +678,9 @@ sustained 144 Hz play on a real device.
   to 10 s. Augment pickups now spawn every 3 s (first pickup included, was
   3–8 s first and 6–12 s later); uncollected pickups still expire after 6 s.
   SW cache `v5.0.48`; tests updated (101 pass).
+
+- **Kick power + deeper goal line** - normal kick power raised slightly
+  (desktop `power` 1110→1170; mobile `kickPowerX/Y` 800→840). The scoring line
+  now sits 10 px inside each net (`field.goalLineInset`) so half-over-the-line
+  grazes no longer score. Expert `shotStandOff` retuned 0.62→0.80 to keep the
+  difficulty ladder (13–7 vs Hard, 102 tests pass); SW cache `v5.0.49`.

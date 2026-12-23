@@ -43,6 +43,9 @@ export const CONFIG = {
     ceilingY: 28,
     goalMouthHeight: 274,
     goalDepth: 96,
+    // Goals count once the ball carries this far past the painted goal line
+    // into the net (keeps grazing, half-over-the-line shots from scoring).
+    goalLineInset: 10,
     frameWidth: 14,
     netLineSpacing: 18,
     netLineWidth: 1.5,
@@ -88,10 +91,10 @@ export const CONFIG = {
       cooldownTicks: MOBILE_PROFILE ? 4 : 8,
       swingTicks: 4,
       kickReturnTime: 0.12,
-      power: 1110,
+      power: 1170,
       upBias: 0.9,
-      kickPowerX: 800,
-      kickPowerY: 800,
+      kickPowerX: 840,
+      kickPowerY: 840,
       kickLiftBonus: 180,
       hitboxOffsetX: 14,
       hitboxOffsetY: 12,
@@ -274,7 +277,7 @@ export const CONFIG = {
         // Same reach as Hard: Expert wins through timing, not extra range.
         kickRange: 1,
         frontTolerance: 8,
-        shotStandOff: 0.62,
+        shotStandOff: 0.8,
         clearStandOff: 0.82,
         deadzone: 1.5,
         jumpChance: 0.98,
