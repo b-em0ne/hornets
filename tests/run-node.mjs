@@ -9,6 +9,7 @@ import './barriers.test.js';
 import './maps.test.js';
 import './league.test.js';
 import './sound.test.js';
+import './tournament.test.js';
 import { runAll } from './harness.js';
 
 const results = await runAll();

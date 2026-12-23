@@ -213,6 +213,35 @@ export const CONFIG = {
     createAttempts: 5,
   },
 
+  // Online "Tournament Room": star topology (host authority), 4/8-slot
+  // single-elimination brackets plus a third-place match. Every timeout,
+  // match length and limit lives here so tests can shorten them.
+  tournament: {
+    stateVersion: 1,
+    protocolVersion: 1,
+    roomPrefix: 'hornets-tournament-',
+    maxPlayers: 8,
+    minHumans: 2,
+    slotSizes: [4, 8],
+    botDifficulties: ['easy', 'medium', 'hard', 'expert', 'mixed'],
+    defaultBotDifficulty: 'mixed',
+    connectTimeoutMs: 60000,
+    pendingHandshakeTimeoutMs: 15000,
+    createAttempts: 5,
+    stateBroadcastHz: 30,
+    readyTimeoutMs: 20000,
+    resultTimeoutMs: 10000,
+    reconnectWindowMs: 30000,
+    tournamentMatchSeconds: 90,
+    knockoutGoldenGoalSeconds: 30,
+    simulationSnapshotHz: 30,
+    botStrength: { easy: 44, medium: 58, hard: 72, expert: 86 },
+    mixedBotPool: ['easy', 'medium', 'hard', 'expert'],
+    awayBotDifficulty: 'medium',
+    penaltyGoalChance: 0.5,
+    penaltyMaxRounds: 50,
+  },
+
   // Bot presets. A bot only ever produces { left, right, jump, kick }, exactly
   // like a keyboard; these numbers tune how quickly and how well it decides.
   // `replanTicks` (6 = 10 times a second) is how often it re-decides. Keep it

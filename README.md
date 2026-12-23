@@ -168,6 +168,63 @@ returns. There is no reconnect after a dropped connection—create a new room.
 Local modes do not need PeerJS or the internet (the pinned script is only
 required for online screens).
 
+## Online Tournament Room
+
+The main menu also has **Turnuva Kur** (create) and **Turnuvaya Katıl** (join).
+The room is a star topology: the creator is the tournament host/authority and
+keeps the versioned, plain-JSON room state (players, settings, bracket, matches,
+results, podium); every other browser talks only to the host. Room codes use the
+same 5-character no-lookalike alphabet as online 1v1 (collision retry,
+version handshake, wrong code, full room, started-tournament rejection).
+Each tab keeps a player token in `sessionStorage`; a reload can rejoin with the
+same token.
+
+- **Lobby:** 2–8 humans, each with a picked head and Ready toggle. **Start** is
+  host-only and enabled when at least 2 humans are ready. The lobby shows the
+  planned slots and how many bots will be added. The host picks bot difficulty:
+  Kolay / Orta / Zor / Uzman / Karışık (mixed picks per bot from the seeded RNG).
+- **Bracket:** 1–4 humans fill the smallest 4-team bracket (rest bots); 5–8
+  fill 8 (rest bots). The seeded shuffle spreads bots across distinct round-1
+  pairs whenever possible, so bots do not meet each other in round 1 when it
+  can be avoided. 4 slots = semis + final + third-place match; 8 slots =
+  quarters + semis + final + third-place. The bracket screen shows every created
+  round, live results, the player's highlighted next match and a waiting state
+  for other matches.
+- **Matches:** each round's matches run in parallel. A match starts when every
+  human in it presses Ready, or automatically after the 20 s ready timeout.
+  Human-vs-human uses the existing online-match code (the first-listed player
+  creates the match room and picks a random map from the League map pool, then
+  the tournament host relays the rendezvous/code/map id to the opponent;
+  unknown map ids fall back to the default). The tournament host accepts the
+  score once both humans agree, otherwise uses the match host's score and logs
+  a warning. Human-vs-bot is played locally against the existing bot; bot-vs-bot
+  is simulated by the host with the League simulation and seeded RNG. Match
+  length is `CONFIG.tournament.tournamentMatchSeconds` (default 90 s).
+  Augments follow normal match rules.
+- **Knockout finish:** matches use golden goal with a `knockoutGoldenGoalSeconds`
+  (30 s) limit. If still level, the host decides a seeded coin-flip penalty
+  shootout (5 kicks each, sudden death) shown as a simple text box on the result
+  screen. The podium screen shows 1st/2nd/3rd with heads and names and a Back
+  to menu button.
+- **Disconnects:** a player who disconnects/leaves during a match is marked
+  **Uzakta** (away) in the bracket and a bot takes over their character at the
+  current score (the remaining online human continues locally with a bot
+  opponent and reports the result; a purely local human-vs-bot match is finished
+  by the host from the latest reported live score plus a seeded bot remainder).
+  Between matches they stay in the bracket and are bot-controlled. Reconnecting
+  with the same token within 30 s restores control (the in-progress match that
+  the bot already took over finishes with the bot; control returns at the next
+  match/dead ball); after the window the bot keeps the character for the rest of
+  the tournament. **If the tournament host disconnects, the tournament ends for
+  everyone with a clear “Turnuva İptal Edildi” message — there is no host
+  migration in this version.**
+- **Limits:** like online 1v1 this uses only the public PeerJS/STUN setup with
+  no TURN relay; symmetric NAT/carriers may block direct WebRTC. The connecting
+  screen shows a slow-server hint and a Retry button. All tournament numbers
+  (slot sizes, max players, min humans, timeouts, match length, ready timeout,
+  reconnect window, snapshot/broadcast rates, bot strengths, penalty settings)
+  live in `CONFIG.tournament` in `src/config.js`.
+
 ## Bot
 
 `src/bot.js` is a pure decision maker: `bot.input(state)` returns the same
@@ -270,6 +327,9 @@ src/
   touch.js                 multi-touch buttons -> Player 1 input (DOM only)
   audio.js                 Web Audio/HTMLAudio SFX playback and cue detection
   online.js                PeerJS rooms/handshake/input/snapshot/ping transport
+  tournament.js            pure tournament room: lobby, seeded bracket, results,
+                           penalties, disconnects/reconnects
+  tournament-net.js        star-topology PeerJS room transport + reconnect/reject
   bot.js                   seeded, pure bot -> the same per-player input object
   physics.js               pure body simulation: input -> next state
   game.js                  pure rules: phases, clock, goals, golden goal
@@ -285,6 +345,8 @@ tests/
   collisions.test.js       squeeze, overlap and out-of-arena regressions
   movement.test.js         speed, jump shape, foot interpolation
   bot.test.js              bot contract, determinism, fairness, difficulty ladder
+  tournament.test.js       lobby slots, brackets, results, penalties, fake-peer
+                           tournament, disconnects/reconnects
 ```
 
 Data flow, once per simulation tick:
@@ -697,3 +759,14 @@ sustained 144 Hz play on a real device.
   rotation. Circle collision uses radial bounce normals, pickups avoid circles,
   Expert prediction includes them, validation checks symmetry/reach/gaps and the
   renderer draws glossy steel bumpers. SW cache `v5.0.51`; 104 tests pass.
+
+- **Online Tournament Room stages** - A: lobby/star PeerJS transport with room
+  codes, tokens, version/full/started/duplicate validation, ready/head/settings
+  sync and lobby UI. B: pure seeded 4/8-slot bracket (bots spread across round 1,
+  fixed/mixed difficulty, bot-vs-bot simulation, h2h online relay, map pool
+  fallback, 20 s ready timeout, golden-goal limit + seeded coin-flip shootout,
+  bracket/intro/result/podium screens, `tournamentMatchSeconds` config). C:
+  disconnect/leave takeover at current score, away markers, 30 s token reconnect
+  window, host-disconnect cancellation (no host migration) and error/retry
+  polish. Added `src/tournament.js`, `src/tournament-net.js`, tests and README
+  docs; SW cache `v5.0.53`; 128 tests pass (headless with fake PeerJS bus).

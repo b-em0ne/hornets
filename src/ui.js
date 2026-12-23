@@ -7,6 +7,7 @@ import {
   getNextPlayerMatch,
   getTeam,
 } from './league.js';
+import { getTournamentLobbyInfo, getTournamentPlayer } from './tournament.js';
 
 export function createUI({
   onStart,
@@ -29,6 +30,9 @@ export function createUI({
   onConfirmMap,
   onLeagueAction,
   onToggleSound,
+  onTournamentCreate,
+  onTournamentJoin,
+  onTournamentAction,
   heads = [],
   maps = [],
 }) {
@@ -36,6 +40,7 @@ export function createUI({
     device: document.getElementById('screen-device'),
     menu: document.getElementById('screen-menu'),
     league: document.getElementById('screen-league'),
+    tournament: document.getElementById('screen-tournament'),
     heads: document.getElementById('screen-heads'),
     map: document.getElementById('screen-map'),
     join: document.getElementById('screen-join'),
@@ -61,6 +66,9 @@ export function createUI({
   const onlineError = document.getElementById('online-error');
   const onlineCancelBtn = document.getElementById('btn-online-cancel');
   const onlineHud = document.getElementById('online-hud');
+  const tournamentViewEl = document.getElementById('tournament-view');
+  const tournamentCreateBtn = document.getElementById('btn-tournament-create');
+  const tournamentJoinBtn = document.getElementById('btn-tournament-join');
   const pauseNote = document.getElementById('pause-note');
   const pauseTitle = document.getElementById('pause-title');
   const resumeBtnEl = document.getElementById('btn-resume');
@@ -191,22 +199,28 @@ export function createUI({
     };
     const local = headState.mode === 'local';
     const online = headState.mode === 'online-create' || headState.mode === 'online-join';
+    const tournament =
+      headState.mode === 'tournament-create' || headState.mode === 'tournament-join';
     const league = headState.mode === 'league';
     headsEyebrow.textContent = local
       ? '2 Oyuncu'
       : online
         ? 'Online 1v1'
-        : league
-          ? 'Lig'
-          : 'Bota Karşı';
+        : tournament
+          ? 'Turnuva'
+          : league
+            ? 'Lig'
+            : 'Bota Karşı';
     headsTitle.textContent = local ? 'Kafalarınızı seçin' : 'Kafanı seç';
     headsHint.textContent = local
       ? '1. Oyuncu: A/D hareket, Space seç. 2. Oyuncu: yön tuşları hareket, Enter seç.'
       : online
         ? 'Kafanı seç, sonra devam et. A/D ve Space de çalışır.'
-        : league
-          ? `Kafanı seç. ${CONFIG.league.teamCount} takım, ${CONFIG.league.rounds} hafta; ilk ${CONFIG.league.qualifiers} takım kupaya kalır.`
-          : 'Bir kafaya dokun veya tıkla, sonra Başla. A/D ve Space de çalışır.';
+        : tournament
+          ? 'Turnuvada kullanacağın kafayı seç. A/D ve Space de çalışır.'
+          : league
+            ? `Kafanı seç. ${CONFIG.league.teamCount} takım, ${CONFIG.league.rounds} hafta; ilk ${CONFIG.league.qualifiers} takım kupaya kalır.`
+            : 'Bir kafaya dokun veya tıkla, sonra Başla. A/D ve Space de çalışır.';
     headsP1Label.textContent = local
       ? '1. Oyuncu \u00b7 A/D \u00b7 Space'
       : league
@@ -218,9 +232,13 @@ export function createUI({
         ? 'Oda Kur'
         : headState.mode === 'online-join'
           ? 'Devam et'
-          : league
-            ? 'Ligi başlat'
-            : 'Başla';
+          : headState.mode === 'tournament-create'
+            ? 'Turnuva Kur'
+            : headState.mode === 'tournament-join'
+              ? 'Devam et'
+              : league
+                ? 'Ligi başlat'
+                : 'Başla';
     for (let player = 0; player < 2; player += 1) {
       headCards[player].forEach((card, index) => {
         const active = index === headState.picks[player];
@@ -287,6 +305,8 @@ export function createUI({
   leagueNewBtn.addEventListener('click', () => onLeagueAction('new'));
   createBtn.addEventListener('click', onOnlineCreate);
   joinBtn.addEventListener('click', onOnlineJoin);
+  if (tournamentCreateBtn) tournamentCreateBtn.addEventListener('click', onTournamentCreate);
+  if (tournamentJoinBtn) tournamentJoinBtn.addEventListener('click', onTournamentJoin);
   joinBackBtn.addEventListener('click', onJoinBack);
   joinSubmitBtn.addEventListener('click', () => onJoinSubmit(joinInput.value));
   joinInput.addEventListener('input', () => {
@@ -297,6 +317,32 @@ export function createUI({
     if (event.key === 'Enter') {
       event.preventDefault();
       onJoinSubmit(joinInput.value);
+    }
+  });
+  tournamentViewEl.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-tournament-action]');
+    if (!button || button.disabled) return;
+    const input = tournamentViewEl.querySelector('#tournament-code');
+    if (onTournamentAction) {
+      onTournamentAction(
+        button.dataset.tournamentAction,
+        button.dataset.tournamentArg || null,
+        input ? input.value : '',
+      );
+    }
+  });
+  tournamentViewEl.addEventListener('input', (event) => {
+    if (event.target.id !== 'tournament-code') return;
+    event.target.value = event.target.value
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, CONFIG.online.roomCodeLength);
+  });
+  tournamentViewEl.addEventListener('keydown', (event) => {
+    if (event.target.id === 'tournament-code' && event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (onTournamentAction) onTournamentAction('join-submit', null, event.target.value);
     }
   });
   onlineCancelBtn.addEventListener('click', onOnlineCancel);
@@ -360,6 +406,592 @@ export function createUI({
     if (!visible) return;
     const pingText = ping == null ? 'Ping ...' : `Ping ${ping} ms`;
     onlineHud.textContent = code ? `Oda ${code} \u00b7 ${pingText}` : pingText;
+  }
+
+  const TOURNAMENT_DIFFICULTY_NAMES = {
+    easy: 'Kolay',
+    medium: 'Orta',
+    hard: 'Zor',
+    expert: 'Uzman',
+    mixed: 'Karışık',
+  };
+
+  function tournamentDifficultyName(value) {
+    return TOURNAMENT_DIFFICULTY_NAMES[value] || 'Orta';
+  }
+
+  function tournamentAvatar(headId) {
+    const wrap = makeEl('span', 'tournament-avatar');
+    const head = heads.find((item) => item.id === headId);
+    if (head) {
+      const img = document.createElement('img');
+      img.src = head.imageUrl;
+      img.alt = '';
+      img.addEventListener('error', () => {
+        img.remove();
+        wrap.textContent = '?';
+      });
+      wrap.append(img);
+    } else {
+      wrap.textContent = '?';
+    }
+    return wrap;
+  }
+
+  function tournamentCodeRow(code, copied) {
+    const row = makeEl('div', 'tournament-code-row');
+    const codeEl = makeEl('code', 'online-code', code || '-----');
+    const copyBtn = makeEl(
+      'button',
+      'btn tournament-copy-btn',
+      copied ? 'Kopyalandı' : 'Kodu Kopyala',
+    );
+    copyBtn.type = 'button';
+    copyBtn.dataset.tournamentAction = 'copy-code';
+    copyBtn.setAttribute('aria-label', 'Turnuva kodunu kopyala');
+    row.append(codeEl, copyBtn);
+    return row;
+  }
+
+  function renderTournament(view) {
+    clearNode(tournamentViewEl);
+    if (!view) return;
+
+    if (view.kind === 'join') {
+      const card = makeEl('div', 'card card-small tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', 'Turnuva'),
+        makeEl('h2', '', 'Turnuvaya Katıl'),
+        makeEl(
+          'p',
+          'menu-note',
+          `Ev sahibinin ${CONFIG.online.roomCodeLength} karakterlik turnuva kodunu gir.`,
+        ),
+      );
+      const input = document.createElement('input');
+      input.id = 'tournament-code';
+      input.className = 'code-input';
+      input.type = 'text';
+      input.inputMode = 'text';
+      input.autocomplete = 'off';
+      input.autocapitalize = 'characters';
+      input.spellcheck = false;
+      input.maxLength = CONFIG.online.roomCodeLength;
+      input.placeholder = 'ABCDE';
+      input.value = view.code || '';
+      input.setAttribute('aria-label', 'Turnuva kodu');
+      card.append(input);
+      const error = makeEl('p', 'online-message', view.error || '');
+      error.id = 'tournament-error';
+      error.setAttribute('role', 'alert');
+      error.hidden = !view.error;
+      card.append(error);
+      const row = makeEl('div', 'button-row');
+      const back = makeEl('button', 'btn', 'Geri');
+      back.type = 'button';
+      back.dataset.tournamentAction = 'join-back';
+      const submit = makeEl('button', 'btn btn-primary', 'Katıl');
+      submit.type = 'button';
+      submit.dataset.tournamentAction = 'join-submit';
+      row.append(back, submit);
+      card.append(row);
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'connecting' || view.kind === 'error') {
+      const card = makeEl('div', 'card card-small tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', 'Turnuva Odası'),
+        makeEl(
+          'h2',
+          '',
+          view.title || (view.kind === 'error' ? 'Bağlanamadı' : 'Bağlanıyor...'),
+        ),
+      );
+      if (view.code) card.append(tournamentCodeRow(view.code, Boolean(view.copied)));
+      if (view.message) {
+        card.append(makeEl('p', view.kind === 'error' ? 'online-message' : 'lede', view.message));
+      }
+      card.append(
+        makeEl(
+          'p',
+          'tournament-slow-hint',
+          'Bağlanıyor, bu bir dakikaya kadar sürebilir... Ücretsiz eşleştirme sunucusu uyanıyor olabilir.',
+        ),
+      );
+      const row = makeEl('div', 'button-row');
+      if (view.retryable !== false) {
+        const retry = makeEl('button', 'btn btn-primary', 'Tekrar Dene');
+        retry.type = 'button';
+        retry.dataset.tournamentAction = 'retry';
+        row.append(retry);
+      }
+      const cancel = makeEl('button', 'btn', view.cancelLabel || 'İptal');
+      cancel.type = 'button';
+      cancel.dataset.tournamentAction = 'cancel';
+      row.append(cancel);
+      card.append(row);
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'lobby') {
+      const state = view.state;
+      const localId = view.localId;
+      const local = getTournamentPlayer(state, localId);
+      const info = getTournamentLobbyInfo(state);
+      const isHost = state.hostId === localId;
+      const card = makeEl('div', 'card tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', 'Turnuva Odası \u00b7 Lobide'),
+        makeEl('h2', '', 'Turnuva Lobisi'),
+        tournamentCodeRow(state.code, Boolean(view.copied)),
+        makeEl(
+          'p',
+          'tournament-summary',
+          `${info.humans} insan \u00b7 ${info.botCount} bot eklenecek \u00b7 ${info.slots} takım`,
+        ),
+      );
+      const list = makeEl('ul', 'tournament-player-list');
+      for (const player of state.players) {
+        const li = makeEl(
+          'li',
+          `tournament-player${player.id === localId ? ' is-local' : ''}`,
+        );
+        const main = makeEl('div', 'tournament-player-main');
+        const head = heads.find((item) => item.id === player.head);
+        main.append(
+          makeEl('span', 'tournament-player-name', `${player.name}${player.id === localId ? ' \u00b7 Sen' : ''}`),
+          makeEl('span', 'tournament-player-sub', `Kafa: ${head?.name || 'Metin'}`),
+        );
+        const badges = makeEl('div', 'tournament-badges');
+        if (player.isHost) {
+          badges.append(makeEl('span', 'tournament-badge is-host', 'Ev Sahibi'));
+        }
+        if (player.connected === false) {
+          badges.append(makeEl('span', 'tournament-badge is-waiting', 'Uzakta'));
+        }
+        badges.append(
+          makeEl(
+            'span',
+            `tournament-badge${player.ready ? ' is-ready' : ''}`,
+            player.ready ? 'Hazır' : 'Bekliyor',
+          ),
+        );
+        li.append(tournamentAvatar(player.head), main, badges);
+        list.append(li);
+      }
+      for (let index = 0; index < info.botCount; index += 1) {
+        const li = makeEl('li', 'tournament-player is-bot-preview');
+        const avatar = makeEl('span', 'tournament-avatar', 'BOT');
+        const main = makeEl('div', 'tournament-player-main');
+        main.append(
+          makeEl('span', 'tournament-player-name', `Bot ${index + 1}`),
+          makeEl(
+            'span',
+            'tournament-player-sub',
+            `Eklenecek \u00b7 ${tournamentDifficultyName(state.settings.botDifficulty)}`,
+          ),
+        );
+        li.append(avatar, main);
+        list.append(li);
+      }
+      card.append(list);
+      if (view.notice) card.append(makeEl('p', 'tournament-notice', view.notice));
+
+      const settings = makeEl('div', 'tournament-settings');
+      const settingsRow = makeEl('div', 'difficulty');
+      settingsRow.setAttribute('role', 'group');
+      settingsRow.setAttribute('aria-label', 'Bot zorluğu');
+      settingsRow.append(makeEl('span', 'difficulty-label', 'Bot zorluğu'));
+      for (const value of CONFIG.tournament.botDifficulties) {
+        const chip = makeEl(
+          'button',
+          `chip${state.settings.botDifficulty === value ? ' is-active' : ''}`,
+          tournamentDifficultyName(value),
+        );
+        chip.type = 'button';
+        chip.dataset.tournamentAction = 'set-difficulty';
+        chip.dataset.tournamentArg = value;
+        chip.disabled = !isHost;
+        chip.setAttribute('aria-pressed', String(state.settings.botDifficulty === value));
+        settingsRow.append(chip);
+      }
+      settings.append(settingsRow);
+      if (!isHost) {
+        settings.append(
+          makeEl(
+            'p',
+            'menu-note',
+            `Bot zorluğunu ev sahibi seçer: ${tournamentDifficultyName(state.settings.botDifficulty)}`,
+          ),
+        );
+      }
+      card.append(settings);
+
+      const actions = makeEl('div', 'button-row tournament-actions');
+      const ready = makeEl(
+        'button',
+        `btn${local?.ready ? '' : ' btn-primary'}`,
+        local?.ready ? 'Hazır Değilim' : 'Hazırım',
+      );
+      ready.type = 'button';
+      ready.dataset.tournamentAction = 'toggle-ready';
+      actions.append(ready);
+      if (isHost) {
+        const start = makeEl('button', 'btn btn-primary', 'Turnuvayı Başlat');
+        start.type = 'button';
+        start.dataset.tournamentAction = 'start';
+        start.disabled = !info.canStart;
+        actions.append(start);
+      }
+      const leave = makeEl('button', 'btn', isHost ? 'Odayı Kapat' : 'Odadan Ayrıl');
+      leave.type = 'button';
+      leave.dataset.tournamentAction = 'leave';
+      actions.append(leave);
+      card.append(actions);
+
+      if (isHost) {
+        card.append(
+          makeEl(
+            'p',
+            'tournament-status-line',
+            info.canStart
+              ? `Başlamaya hazır! ${info.readyHumans} oyuncu hazır.`
+              : `Başlamak için en az ${info.minHumans} oyuncu hazır olmalı (${info.readyHumans}/${info.minHumans}).`,
+          ),
+        );
+      } else {
+        card.append(
+          makeEl(
+            'p',
+            'tournament-status-line',
+            'Ev sahibinin başlatması bekleniyor. En az 2 oyuncu hazır olmalı.',
+          ),
+        );
+      }
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'bracket') {
+      const state = view.state;
+      const localId = view.localId;
+      const card = makeEl('div', 'card tournament-card tournament-bracket-card');
+      card.append(makeEl('p', 'eyebrow', 'Turnuva'), makeEl('h2', '', 'Turnuva Bracketi'));
+      if (view.notice) card.append(makeEl('p', 'tournament-notice', view.notice));
+      const activeRound = state.rounds?.[state.roundIndex];
+      const localMatch = activeRound
+        ? state.matches.find(
+            (match) =>
+              activeRound.matchIds.includes(match.id) &&
+              (match.homeId === localId || match.awayId === localId) &&
+              match.status !== 'done',
+          )
+        : null;
+      for (const round of state.rounds || []) {
+        const section = makeEl('section', 'tournament-round');
+        const doneCount = round.matchIds.filter(
+          (id) => state.matches.find((match) => match.id === id)?.status === 'done',
+        ).length;
+        section.append(
+          makeEl(
+            'h3',
+            'tournament-round-title',
+            `${round.name} \u00b7 ${doneCount}/${round.matchIds.length}`,
+          ),
+        );
+        const list = makeEl('div', 'tournament-match-list');
+        for (const matchId of round.matchIds) {
+          const match = state.matches.find((item) => item.id === matchId);
+          if (!match) continue;
+          const home = state.players.find((player) => player.id === match.homeId);
+          const away = state.players.find((player) => player.id === match.awayId);
+          const isLocal = match.homeId === localId || match.awayId === localId;
+          const isNext = localMatch && localMatch.id === match.id;
+          const row = makeEl(
+            'div',
+            `tournament-match${isLocal ? ' is-local' : ''}${isNext ? ' is-next' : ''}`,
+          );
+          const head = makeEl('div', 'tournament-match-head');
+          head.append(makeEl('span', 'tournament-match-label', match.label));
+          let statusText = 'Bekliyor';
+          if (match.status === 'starting') statusText = 'Hazırlanıyor';
+          else if (match.status === 'live') statusText = 'Oynanıyor';
+          else if (match.status === 'done') {
+            statusText = match.penalty
+              ? `${match.score[0]} - ${match.score[1]} (Pen. ${match.penalty.homeScore}-${match.penalty.awayScore})`
+              : `${match.score[0]} - ${match.score[1]}`;
+          }
+          head.append(
+            makeEl(
+              'span',
+              `tournament-match-status${match.status === 'done' ? ' is-done' : ''}`,
+              statusText,
+            ),
+          );
+          row.append(head);
+          const teams = makeEl('div', 'tournament-match-teams');
+          for (const [side, player] of [
+            ['home', home],
+            ['away', away],
+          ]) {
+            const line = makeEl(
+              'div',
+              `tournament-match-team${match.winnerId === player?.id ? ' is-winner' : ''}`,
+            );
+            const isAway = Boolean(
+              player &&
+                (player.away ||
+                  player.connected === false ||
+                  (match.botControlledIds || []).includes(player.id)),
+            );
+            if (isAway) line.classList.add('is-away');
+            line.append(
+              tournamentAvatar(player?.head),
+              makeEl('span', 'tournament-match-team-name', player?.name || '?'),
+            );
+            if (isAway) line.append(makeEl('span', 'tournament-away-tag', 'Uzakta'));
+            if (match.status === 'done') {
+              const goals = side === 'home' ? match.score[0] : match.score[1];
+              line.append(makeEl('span', 'tournament-match-goals', String(goals)));
+            }
+            teams.append(line);
+          }
+          row.append(teams);
+          if (isNext && match.status === 'waiting') {
+            const go = makeEl('button', 'btn btn-primary tournament-go-btn', 'Maça Git');
+            go.type = 'button';
+            go.dataset.tournamentAction = 'open-match';
+            go.dataset.tournamentArg = match.id;
+            row.append(go);
+          }
+          list.append(row);
+        }
+        section.append(list);
+        card.append(section);
+      }
+      if (!localMatch) {
+        const localDone = [...(state.matches || [])]
+          .reverse()
+          .find(
+            (match) =>
+              match.status === 'done' &&
+              (match.homeId === localId || match.awayId === localId),
+          );
+        const message = localDone
+          ? localDone.winnerId === localId
+            ? 'Turunu tamamladın. Diğer maçların bitmesi bekleniyor...'
+            : 'Elendin. Diğer maçların bitmesi bekleniyor...'
+          : 'Diğer maçların bitmesi bekleniyor...';
+        card.append(makeEl('p', 'tournament-status-line', message));
+      }
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'intro') {
+      const state = view.state;
+      const localId = view.localId;
+      const match = state.matches?.find((item) => item.id === view.matchId);
+      if (!match) return;
+      const local = state.players.find((player) => player.id === localId);
+      const opponentId = match.homeId === localId ? match.awayId : match.homeId;
+      const opponent = state.players.find((player) => player.id === opponentId);
+      const starting = Boolean(view.preparing) || match.status !== 'waiting';
+      const ready = match.readyIds?.includes(localId);
+      const card = makeEl('div', 'card card-small tournament-card tournament-intro-card');
+      card.append(
+        makeEl('p', 'eyebrow', match.label),
+        makeEl('h2', '', `Sen vs ${opponent?.name || '?'}`),
+        makeEl('p', 'menu-note', 'Maç, iki taraf da hazır olduğunda veya süre dolunca başlar.'),
+      );
+      const vs = makeEl('div', 'tournament-head-vs');
+      for (const [player, tag] of [
+        [local, 'Sen'],
+        [opponent, opponent?.isBot ? `${tournamentDifficultyName(opponent.difficulty)} bot` : 'Rakip'],
+      ]) {
+        const block = makeEl('div', 'tournament-head-panel');
+        block.append(
+          tournamentAvatar(player?.head),
+          makeEl('strong', 'tournament-head-name', player?.name || '?'),
+          makeEl('span', 'tournament-head-tag', tag),
+        );
+        vs.append(block);
+      }
+      card.append(vs);
+      if (starting) {
+        card.append(
+          makeEl('p', 'tournament-status-line', 'Maç başlatılıyor... Rakip bağlantısı hazırlanıyor.'),
+        );
+      } else if (ready) {
+        card.append(
+          makeEl('p', 'tournament-status-line', 'Hazırsın! Rakibin hazır olması bekleniyor...'),
+        );
+      }
+      const actions = makeEl('div', 'button-row tournament-actions');
+      const readyBtn = makeEl(
+        'button',
+        `btn${ready || starting ? '' : ' btn-primary'}`,
+        starting ? 'Başlatılıyor...' : ready ? 'Hazır' : 'Hazırım',
+      );
+      readyBtn.type = 'button';
+      readyBtn.dataset.tournamentAction = 'match-ready';
+      readyBtn.dataset.tournamentArg = match.id;
+      readyBtn.disabled = starting || ready;
+      actions.append(readyBtn);
+      if (!starting) {
+        const back = makeEl('button', 'btn', 'Brackete Dön');
+        back.type = 'button';
+        back.dataset.tournamentAction = 'close-intro';
+        actions.append(back);
+      }
+      card.append(actions);
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'result') {
+      const state = view.state;
+      const localId = view.localId;
+      const match = state.matches?.find((item) => item.id === view.matchId);
+      if (!match) return;
+      const home = state.players.find((player) => player.id === match.homeId);
+      const away = state.players.find((player) => player.id === match.awayId);
+      const localWon = match.winnerId === localId;
+      const card = makeEl('div', 'card card-small tournament-card tournament-result-card');
+      card.append(
+        makeEl('p', 'eyebrow', match.label),
+        makeEl('h2', '', localWon ? 'Kazandın!' : 'Maç Sonucu'),
+      );
+      const resultLine = makeEl('div', 'tournament-result-line');
+      for (const [player, goals, side] of [
+        [home, match.score[0], 'home'],
+        [away, match.score[1], 'away'],
+      ]) {
+        const block = makeEl(
+          'div',
+          `tournament-result-team${match.winnerId === player?.id ? ' is-winner' : ''}`,
+        );
+        block.append(
+          tournamentAvatar(player?.head),
+          makeEl('span', 'tournament-result-name', player?.name || '?'),
+          makeEl('strong', 'tournament-result-goals', String(goals)),
+          makeEl('span', 'tournament-result-side', side === 'home' ? 'Ev' : 'Deplasman'),
+        );
+        resultLine.append(block);
+      }
+      card.append(resultLine);
+      if (match.penalty) {
+        const kicks = (list) => list.map((goal) => (goal ? '\u25cf' : '\u25cb')).join(' ');
+        const penaltyBox = makeEl('div', 'tournament-penalty-box');
+        penaltyBox.append(
+          makeEl('p', 'tournament-penalty-title', 'Penaltı Shootout'),
+          makeEl(
+            'p',
+            'tournament-penalty-score',
+            `${home?.name || '?'} ${match.penalty.homeScore} - ${match.penalty.awayScore} ${away?.name || '?'}`,
+          ),
+          makeEl('p', 'tournament-penalty-kicks', `${home?.name || '?'}: ${kicks(match.penalty.homeKicks)}`),
+          makeEl('p', 'tournament-penalty-kicks', `${away?.name || '?'}: ${kicks(match.penalty.awayKicks)}`),
+        );
+        card.append(penaltyBox);
+      }
+      const actions = makeEl('div', 'button-row tournament-actions');
+      const next = makeEl(
+        'button',
+        'btn btn-primary',
+        state.phase === 'complete' ? 'Podyumu Gör' : 'Devam',
+      );
+      next.type = 'button';
+      next.dataset.tournamentAction = 'dismiss-result';
+      actions.append(next);
+      card.append(actions);
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'podium') {
+      const state = view.state;
+      const localId = view.localId;
+      const podium = state.podium;
+      const card = makeEl('div', 'card tournament-card tournament-podium-card');
+      if (!podium) {
+        card.append(makeEl('p', 'eyebrow', 'Turnuva'), makeEl('h2', '', 'Podyum'));
+      } else {
+        const first = state.players.find((player) => player.id === podium.first);
+        const second = state.players.find((player) => player.id === podium.second);
+        const third = state.players.find((player) => player.id === podium.third);
+        card.append(
+          makeEl('p', 'eyebrow', 'Turnuva Tamamland\u0131'),
+          makeEl('h2', '', podium.first === localId ? 'Şampiyon Sensin!' : 'Podyum'),
+        );
+        const steps = makeEl('div', 'tournament-podium');
+        for (const [player, place, className] of [
+          [second, 2, 'is-second'],
+          [first, 1, 'is-first'],
+          [third, 3, 'is-third'],
+        ]) {
+          const step = makeEl('div', `tournament-podium-step ${className}`);
+          step.append(
+            tournamentAvatar(player?.head),
+            makeEl('strong', 'tournament-podium-name', player?.name || '?'),
+            makeEl(
+              'span',
+              'tournament-podium-meta',
+              player?.isBot
+                ? `${tournamentDifficultyName(player.difficulty)} bot`
+                : player?.id === localId
+                  ? 'Sen'
+                  : 'Oyuncu',
+            ),
+            makeEl('span', 'tournament-podium-place', `${place}.`),
+          );
+          steps.append(step);
+        }
+        card.append(steps);
+      }
+      const actions = makeEl('div', 'button-row tournament-actions');
+      const menu = makeEl('button', 'btn btn-primary', 'Ana Menü');
+      menu.type = 'button';
+      menu.dataset.tournamentAction = 'menu';
+      actions.append(menu);
+      card.append(actions);
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'waiting') {
+      const card = makeEl('div', 'card card-small tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', view.eyebrow || 'Turnuva'),
+        makeEl('h2', '', view.title || 'Bekleniyor...'),
+        makeEl('p', 'lede', view.message || ''),
+      );
+      tournamentViewEl.append(card);
+      return;
+    }
+
+    if (view.kind === 'message') {
+      const card = makeEl('div', 'card card-small tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', view.eyebrow || 'Turnuva'),
+        makeEl('h2', '', view.title || 'Turnuva'),
+        makeEl('p', 'lede', view.message || ''),
+      );
+      const row = makeEl('div', 'button-row');
+      const button = makeEl('button', 'btn btn-primary', view.actionLabel || 'Ana Menü');
+      button.type = 'button';
+      button.dataset.tournamentAction = 'menu';
+      row.append(button);
+      card.append(row);
+      tournamentViewEl.append(card);
+    }
+  }
+
+  function setTournament(view) {
+    renderTournament(view);
   }
 
   function setRematchState({ disabled = false, note = '' } = {}) {
@@ -882,6 +1514,10 @@ export function createUI({
       const primary = leagueViewEl.querySelector('.btn-primary');
       if (primary) primary.focus({ preventScroll: true });
     }
+    if (name === 'tournament') {
+      const target = tournamentViewEl.querySelector('input, .btn-primary, button');
+      if (target) target.focus({ preventScroll: true });
+    }
     if (name === 'pause') {
       resumeBtn.focus({ preventScroll: true });
     }
@@ -897,6 +1533,7 @@ export function createUI({
     setOnlineHud,
     setJoinError,
     setJoinValue,
+    setTournament,
     setRematchState,
     setLeague,
     setLeagueMenu,
