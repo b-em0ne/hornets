@@ -101,6 +101,7 @@ export function createMatchState(options = {}) {
     ],
     ball: createBall(),
     augments: createAugmentState(seed ?? CONFIG.augments.seed),
+    sfx: { touch: 0, kick: 0 },
     events: [],
     warnings: [],
     ...rest,

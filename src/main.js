@@ -1,4 +1,5 @@
 // Bootstrap: wires canvas, input, rules, loop and overlay together.
+import { createAudio, soundCues } from './audio.js';
 import { CONFIG, TITLE, normalizeMatchSeconds } from './config.js';
 import { createBot } from './bot.js';
 import { loadBarrierLayouts } from './barriers.js';
@@ -48,6 +49,7 @@ const SNAPSHOT_EVERY_TICKS = Math.max(
   1,
   Math.round(CONFIG.loop.ticksPerSecond / CONFIG.online.snapshotHz),
 );
+const audio = createAudio();
 const heads = await loadHeads();
 await loadBarrierLayouts();
 const [leagueTeams, leagueMaps] = await Promise.all([loadLeagueTeams(), loadLeagueMaps()]);
@@ -248,9 +250,11 @@ const ui = createUI({
   onMapBack: backFromMap,
   onConfirmMap: confirmMap,
   onLeagueAction: handleLeagueAction,
+  onToggleSound: toggleSound,
   heads,
   maps: MOBILE_MAPS,
 });
+ui.setSound(audio.isMuted());
 
 online = createOnline({
   onRoomCode: handleRoomCode,
@@ -266,6 +270,22 @@ online = createOnline({
 function myHeadId() {
   return heads[picks[0]]?.id || DEFAULT_HEAD_ID;
 }
+
+function toggleSound() {
+  audio.setMuted(!audio.isMuted());
+  ui.setSound(audio.isMuted());
+}
+
+function playSounds(before, after) {
+  for (const cue of soundCues(before, after)) audio.play(cue);
+}
+
+function unlockAudio() {
+  audio.unlock();
+}
+window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+window.addEventListener('keydown', unlockAudio, { capture: true });
 
 function validHeadId(id) {
   return heads.find((head) => head.id === id)?.id || DEFAULT_HEAD_ID;
@@ -596,8 +616,10 @@ function handleSnapshot(seq, state) {
   const snapshot = { seq, state, t: performance.now() };
   guestSnaps.push(snapshot);
   if (guestSnaps.length > 10) guestSnaps.shift();
+  const before = curr;
   curr = state;
   prev = state;
+  playSounds(before, state);
   if (onlineScreen) onlineScreen = null;
   sync();
 }
@@ -1444,6 +1466,16 @@ window.addEventListener('keydown', (event) => {
   const isEnter = code === 'Enter' || event.key === 'Enter';
   const confirm = isEnter || isSpace;
 
+  if (
+    code === 'KeyM' &&
+    !(event.target instanceof HTMLInputElement) &&
+    !(event.target instanceof HTMLTextAreaElement)
+  ) {
+    event.preventDefault();
+    toggleSound();
+    return;
+  }
+
   if (onlineScreen) {
     if (escape) {
       event.preventDefault();
@@ -1619,6 +1651,7 @@ const loop = createLoop({
     }
     prev = curr;
     curr = advance(curr, inputs);
+    playSounds(prev, curr);
     for (const warning of curr.warnings) console.warn(`[hornets] ${warning}`);
     if (onlineRole === 'host' && curr.mode === 'online') {
       snapshotTicks += 1;
@@ -1689,8 +1722,10 @@ if (new URLSearchParams(window.location.search).has('debug')) {
         if (bot && curr.phase !== 'paused' && curr.phase !== 'menu' && curr.phase !== 'gameover') {
           inputs[1] = bot.input(curr);
         }
+        const before = curr;
         prev = curr;
         curr = advance(curr, inputs);
+        playSounds(before, curr);
       }
       if (onlineRole === 'host' && curr.mode === 'online') sendHostSnapshot();
       sync();

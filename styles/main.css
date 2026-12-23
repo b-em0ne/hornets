@@ -110,6 +110,30 @@ body {
   outline-offset: 2px;
 }
 
+#game-hud-buttons {
+  position: fixed;
+  z-index: 25;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#game-hud-buttons[hidden] {
+  display: none;
+}
+
+#game-hud-buttons .game-menu-btn {
+  position: static;
+  top: auto;
+  left: auto;
+}
+
+.sound-toggle.is-muted {
+  filter: saturate(0.45);
+}
+
 #touch-controls {
   position: absolute;
   left: 0;

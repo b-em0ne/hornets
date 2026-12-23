@@ -23,15 +23,26 @@
       <div id="stage">
         <canvas id="game" role="img" aria-label="Hornets maç sahası"></canvas>
       </div>
-      <button
-        id="btn-ingame-menu"
-        class="game-menu-btn"
-        type="button"
-        aria-label="Ana menüye dön"
-        hidden
-      >
-        <span aria-hidden="true">&#8592;</span> Menü
-      </button>
+      <div id="game-hud-buttons" hidden>
+        <button
+          id="btn-ingame-menu"
+          class="game-menu-btn"
+          type="button"
+          aria-label="Ana menüye dön"
+        >
+          <span aria-hidden="true">&#8592;</span> Menü
+        </button>
+        <button
+          id="btn-sound"
+          class="game-menu-btn sound-toggle"
+          type="button"
+          data-sound-toggle
+          aria-pressed="false"
+          aria-label="Sesi kapat"
+        >
+          Ses Açık
+        </button>
+      </div>
       <div id="touch-controls" role="group" aria-label="Dokunmatik kontroller">
         <div class="pad pad-move">
           <button class="touch-btn" type="button" data-action="left" aria-label="Sola git">
@@ -105,6 +116,19 @@
             <span class="difficulty-label">Düzen</span>
             <button class="chip" type="button" data-device="desktop" aria-pressed="false">Bilgisayar</button>
             <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobil</button>
+          </div>
+
+          <div class="difficulty" role="group" aria-label="Ses efektleri">
+            <span class="difficulty-label">Ses</span>
+            <button
+              class="chip sound-toggle"
+              type="button"
+              data-sound-toggle
+              aria-pressed="false"
+              aria-label="Sesi kapat"
+            >
+              Ses Açık
+            </button>
           </div>
 
           <div class="menu-actions">
@@ -222,6 +246,15 @@
           <div class="button-row">
             <button id="btn-resume" class="btn btn-primary" type="button">
               Devam et <span class="hint">Esc</span>
+            </button>
+            <button
+              class="btn sound-toggle"
+              type="button"
+              data-sound-toggle
+              aria-pressed="false"
+              aria-label="Sesi kapat"
+            >
+              Ses Açık
             </button>
             <button id="btn-pause-menu" class="btn" type="button">Ana menü</button>
           </div>

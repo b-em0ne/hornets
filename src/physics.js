@@ -31,6 +31,9 @@ const BALL_MIN_X = -DEPTH + C.ball.radius;
 const BALL_MAX_X = W + DEPTH - C.ball.radius;
 const BALL_MIN_Y = C.field.ceilingY + C.ball.radius;
 const BALL_MAX_Y = G - C.ball.radius;
+// Audio cues only: ignore the tiny gravity/rest contact a ball makes while
+// sitting on a head, but count real headers and body touches.
+const TOUCH_SOUND_MIN_IMPACT = 70;
 
 const EMPTY_INPUT = Object.freeze({
   left: false,
@@ -456,6 +459,10 @@ function resolveBallHeadContact(ball, player, contacts) {
   const relativeY = ball.vy - player.vy;
   const vn = relativeX * nx + relativeY * ny;
   if (vn < 0) {
+    if (contacts) {
+      const impact = -vn;
+      if (impact > (contacts.touchImpact || 0)) contacts.touchImpact = impact;
+    }
     const e = C.ball.playerBounce;
     ball.vx -= (1 + e) * vn * nx;
     ball.vy -= (1 + e) * vn * ny;
@@ -554,7 +561,10 @@ function tryKick(ball, player, contacts) {
   ball.fireTicks = isFireShot ? fireShot.ballFireTicks : 0;
   clampSpeed(ball, ballSpeedLimit(ball));
   player.kickConnected = true;
-  if (contacts) contacts.lastToucher = player.id;
+  if (contacts) {
+    contacts.lastToucher = player.id;
+    contacts.kickCount = (contacts.kickCount || 0) + 1;
+  }
   return true;
 }
 
@@ -748,12 +758,23 @@ export function stepPhysics(state, inputs) {
       ? { ...state.augments, lastToucher: contacts.lastToucher }
       : state.augments;
 
+  // Cumulative, serialisable sound counters: the shell compares them between
+  // ticks/snapshots so every player (including an online guest) hears cues.
+  const previousSfx = state.sfx || {};
+  const kicked = (contacts.kickCount || 0) > 0;
+  const touched = !kicked && (contacts.touchImpact || 0) >= TOUCH_SOUND_MIN_IMPACT;
+  const sfx = {
+    touch: (previousSfx.touch || 0) + (touched ? 1 : 0),
+    kick: (previousSfx.kick || 0) + (kicked ? 1 : 0),
+  };
+
   return {
     ...state,
     tick: state.tick + 1,
     players,
     ball,
     augments,
+    sfx,
     warnings,
     events: [],
   };

@@ -28,6 +28,7 @@ export function createUI({
   onMapBack,
   onConfirmMap,
   onLeagueAction,
+  onToggleSound,
   heads = [],
   maps = [],
 }) {
@@ -70,6 +71,8 @@ export function createUI({
   const pauseMenuBtn = document.getElementById('btn-pause-menu');
   const endMenuBtn = document.getElementById('btn-end-menu');
   const ingameMenuBtn = document.getElementById('btn-ingame-menu');
+  const gameHudButtons = document.getElementById('game-hud-buttons');
+  const soundToggleButtons = [...document.querySelectorAll('[data-sound-toggle]')];
   const endTitle = document.getElementById('end-title');
   const endScore = document.getElementById('end-score');
   const endNote = document.getElementById('end-note');
@@ -303,6 +306,11 @@ export function createUI({
   pauseMenuBtn.addEventListener('click', onMenu);
   endMenuBtn.addEventListener('click', onMenu);
   ingameMenuBtn.addEventListener('click', onMenu);
+  for (const button of soundToggleButtons) {
+    button.addEventListener('click', () => {
+      if (onToggleSound) onToggleSound();
+    });
+  }
   headsBackBtn.addEventListener('click', onBack);
   headsStartBtn.addEventListener('click', onConfirmHeads);
   mapBackBtn.addEventListener('click', onMapBack);
@@ -770,13 +778,22 @@ export function createUI({
     leagueNote.textContent = hasSave ? progress : '';
   }
 
+  function setSound(muted = false) {
+    for (const button of soundToggleButtons) {
+      button.textContent = muted ? 'Ses Kapalı' : 'Ses Açık';
+      button.setAttribute('aria-pressed', String(muted));
+      button.setAttribute('aria-label', muted ? 'Sesi aç' : 'Sesi kapat');
+      button.classList.toggle('is-muted', muted);
+    }
+  }
+
   function setScreen(name, state, meta = {}) {
     for (const [key, element] of Object.entries(screens)) {
       element.hidden = key !== name;
     }
-    ingameMenuBtn.hidden = name !== null;
-    if (ingameMenuBtn.hidden && document.activeElement === ingameMenuBtn) {
-      ingameMenuBtn.blur();
+    gameHudButtons.hidden = name !== null;
+    if (gameHudButtons.hidden && gameHudButtons.contains(document.activeElement)) {
+      document.activeElement.blur();
     }
     // Drop focus from a screen that just got hidden so Enter/Space reach the
     // new screen or the players instead of re-activating a hidden button.
@@ -872,6 +889,7 @@ export function createUI({
 
   return {
     setScreen,
+    setSound,
     setDevice,
     setHeads,
     setMaps,

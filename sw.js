@@ -3,7 +3,7 @@
 // versioned precache for offline play. Bump CACHE_VERSION when the app shell
 // list changes so old caches are deleted on activate.
 const CACHE_PREFIX = 'hornets-shell-';
-const CACHE_VERSION = 'v5.0.46';
+const CACHE_VERSION = 'v5.0.47';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const APP_SHELL = [
   './',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './styles/main.css',
   './src/main.js',
   './src/augments.js',
+  './src/audio.js',
   './src/barriers.js',
   './src/bot.js',
   './src/config.js',
@@ -67,6 +68,9 @@ const APP_SHELL = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/apple-touch-icon.png',
+  './assets/sounds/touch.wav',
+  './assets/sounds/kick.wav',
+  './assets/sounds/scoring-goal.wav',
 ];
 
 self.addEventListener('install', (event) => {

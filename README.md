@@ -236,6 +236,22 @@ remembered in `localStorage` (`hornets.difficulty`) and restored on the menu.
   final score, the difficulty and a rematch button.
 - The match auto-pauses when the window loses focus or the tab is hidden.
 
+## Sound effects
+
+Three stereo WAV effects live in `assets/sounds/`: `touch.wav` (ball touches a
+head/body), `kick.wav` (boot connects with the ball) and `scoring-goal.wav`
+(goal). They are trimmed and peak-normalised for fast playback and precached
+by the service worker for offline use.
+
+`src/audio.js` plays them through the Web Audio API (with an `HTMLAudio`
+fallback). Playback unlocks on the first user gesture for mobile browsers.
+Physics increments serialisable `state.sfx.touch` / `state.sfx.kick` counters
+only on real impacts (a ball resting on a head stays silent), and the shell
+compares consecutive states or online snapshots (`soundCues`) alongside score
+increases for goals — so the host and online guest both hear all three cues.
+Toggle sound from the main menu, pause screen or in-game button, or press
+`M`; the choice is saved in `localStorage` (`hornets.muted`).
+
 ## Architecture
 
 ```
@@ -244,6 +260,7 @@ manifest.webmanifest       PWA manifest (standalone, landscape, relative scope)
 sw.js                      network-first + versioned precache service worker
 styles/main.css            layout, overlay/HUD, responsive + safe-area rules
 assets/icons/              home-screen icons 192/512/180
+assets/sounds/             touch, kick and goal WAV sound effects
 src/
   main.js                  bootstrap and wiring only
   config.js                every tunable number and colour, incl. bot presets
@@ -251,6 +268,7 @@ src/
   state.js                 serialisable state factories, kickoff layout
   input.js                 keyboard -> {left,right,jump,kick} per player
   touch.js                 multi-touch buttons -> Player 1 input (DOM only)
+  audio.js                 Web Audio/HTMLAudio SFX playback and cue detection
   online.js                PeerJS rooms/handshake/input/snapshot/ping transport
   bot.js                   seeded, pure bot -> the same per-player input object
   physics.js               pure body simulation: input -> next state
@@ -435,8 +453,8 @@ two different physical networks or carriers (tested on one machine, so NAT
 traversal/TURN behaviour on real mobile networks is unverified), how a real
 beginner experiences
 each difficulty (the ladder is measured bot-vs-bot and against a scripted
-beginner policy), networking, audio (none yet), sustained 144 Hz play on a real
-device.
+beginner policy), networking, audio mix balance on real speakers/phones,
+sustained 144 Hz play on a real device.
 
 ## Stage log
 
@@ -649,3 +667,9 @@ device.
   (online protocol v9, SW cache `v5.0.46`), and Injury/Freeze still block it.
   Tests cover power, cooldown, injury/kickoff persistence and the burning speed
   cap (97 tests pass).
+
+- **Sound effects** - added `src/audio.js`, `assets/sounds/{touch,kick,scoring-goal}.wav`,
+  sound toggles (menu, pause, in-game HUD, `M` key, saved in `localStorage`) and
+  serialisable `sfx` counters so local, bot, league and online-guest playback
+  all trigger on touch, kick and goal. Service worker cache is `v5.0.47`;
+  sound tests cover cue detection and resting-contact silence (101 tests pass).
