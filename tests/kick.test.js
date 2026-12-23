@@ -124,11 +124,11 @@ test('injured player holding kick keeps shoe down', () => {
   assertEqual(state.players[0].kickTicks, 0);
 });
 
-test('fire-shot launches much harder than the old super kick and respects its 20 second cooldown', () => {
+test('fire-shot launches much harder than the old super kick and respects its 10 second cooldown', () => {
   const ballX = 575;
   const ballY = G - PR - 8;
   const fireCfg = C.player.fireShot;
-  assertEqual(fireCfg.cooldownSeconds, 20, 'fire-shot cooldown');
+  assertEqual(fireCfg.cooldownSeconds, 10, 'fire-shot cooldown');
   assert(fireCfg.powerMultiplier > 1.5, 'fire-shot should beat the old 1.5x super kick power');
   assert(fireCfg.maxSpeed > C.ball.maxSpeed, 'fire-shot should raise the ball speed cap');
 
@@ -151,11 +151,11 @@ test('fire-shot launches much harder than the old super kick and respects its 20
   assert(
     state.players[0].fireShotCooldown > 0 &&
       state.players[0].fireShotCooldown <= cooldownTicks,
-    'fire-shot cooldown should start at 20 seconds',
+    'fire-shot cooldown should start at 10 seconds',
   );
 
   // Wait out only the normal kick cooldown, then try fire-shot again while its
-  // 20 second cooldown is still running.
+  // 10 second cooldown is still running.
   const shortWait = C.player.kick.durationTicks + C.player.kick.cooldownTicks + 2;
   state = step(state, IDLE, shortWait);
   assert(state.players[0].kickCooldown <= 0, 'normal swing cooldown should be ready');

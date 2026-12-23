@@ -88,10 +88,10 @@ export const CONFIG = {
       cooldownTicks: MOBILE_PROFILE ? 4 : 8,
       swingTicks: 4,
       kickReturnTime: 0.12,
-      power: 1080,
+      power: 1110,
       upBias: 0.9,
-      kickPowerX: 700,
-      kickPowerY: 700,
+      kickPowerX: 800,
+      kickPowerY: 800,
       kickLiftBonus: 180,
       hitboxOffsetX: 14,
       hitboxOffsetY: 12,
@@ -101,7 +101,7 @@ export const CONFIG = {
       playerVelocityInfluence: 0.25,
     },
     fireShot: {
-      cooldownSeconds: 20,
+      cooldownSeconds: 10,
       durationTicks: 20,
       // Much stronger than the old 1.5x super kick: 3x power, longer reach
       // and its own higher speed cap while the ball is burning.
@@ -153,8 +153,12 @@ export const CONFIG = {
 
   augments: {
     seed: 0x7a3c19e5,
-    spawnMinSeconds: 8,
-    spawnMaxSeconds: 15,
+    // Fast pickup rhythm: one spawn attempt every 3 seconds, including the
+    // first pickup after kickoff. (A pickup still expires after its TTL.)
+    firstSpawnMinSeconds: 3,
+    firstSpawnMaxSeconds: 3,
+    spawnMinSeconds: 3,
+    spawnMaxSeconds: 3,
     pickupTtlSeconds: 6,
     pickupRadius: 32,
     // Safe airspace inside the field, away from goals, walls and the ground.

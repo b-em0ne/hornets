@@ -56,6 +56,35 @@ test('freeze augment lasts 5s, blocks all controls and uses the ice image', () =
   assert(typeof freeze.effect === 'function', 'freeze effect should be a function');
 });
 
+test('first and later pickups are scheduled every 3s', () => {
+  const TPS = CONFIG.loop.ticksPerSecond;
+  assertEqual(A.firstSpawnMinSeconds, 3, 'first spawn min');
+  assertEqual(A.firstSpawnMaxSeconds, 3, 'first spawn max');
+  assertEqual(A.spawnMinSeconds, 3, 'regular spawn min');
+  assertEqual(A.spawnMaxSeconds, 3, 'regular spawn max');
+  for (const seed of [1, 2, 3, 12345, 987654321]) {
+    const state = createMatch({ phase: 'playing', seed });
+    const ticks = state.augments.spawnTicks;
+    assert(
+      ticks >= A.firstSpawnMinSeconds * TPS && ticks <= A.firstSpawnMaxSeconds * TPS,
+      `first spawn ${ticks} ticks outside 3s for seed ${seed}`,
+    );
+  }
+  let state = playing();
+  state = {
+    ...state,
+    augments: { ...state.augments, spawnTicks: 1 },
+    ball: { ...state.ball, x: 30, y: 100, vx: 0, vy: 0 },
+  };
+  const spawned = advance(state, IDLE_INPUTS);
+  assert(spawned.augments.pickup, 'pickup should spawn');
+  assert(
+    spawned.augments.spawnTicks >= A.spawnMinSeconds * TPS &&
+      spawned.augments.spawnTicks <= A.spawnMaxSeconds * TPS,
+    'later pickup timer should use the 3s interval',
+  );
+});
+
 test('pickup spawns in safe airspace after scheduled delay, only during play', () => {
   let state = playing();
   state = {
@@ -84,7 +113,11 @@ test('pickup spawns in safe airspace after scheduled delay, only during play', (
 
 test('uncollected pickup disappears after 6 seconds', () => {
   let state = withPickup(playing(), { x: 300, y: 200 });
-  state = { ...state, ball: { ...state.ball, x: 1200, y: 600, vx: 0, vy: 0 } };
+  state = {
+    ...state,
+    augments: { ...state.augments, spawnTicks: 99999 },
+    ball: { ...state.ball, x: 1200, y: 600, vx: 0, vy: 0 },
+  };
   const ttl = A.pickupTtlSeconds * CONFIG.loop.ticksPerSecond;
   state = step(state, ttl - 1);
   assert(state.augments.pickup, 'pickup vanished too early');

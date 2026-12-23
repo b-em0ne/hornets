@@ -74,8 +74,8 @@ export function resetAugments(augments, seed = A.seed) {
   const rng = augments && Number.isInteger(augments.rng) ? augments.rng : seed >>> 0;
   const next = rollRange(
     rng,
-    secondsToTicks(A.spawnMinSeconds),
-    secondsToTicks(A.spawnMaxSeconds),
+    secondsToTicks(A.firstSpawnMinSeconds),
+    secondsToTicks(A.firstSpawnMaxSeconds),
   );
   return {
     rng: next.rng,
