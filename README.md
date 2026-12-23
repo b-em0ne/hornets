@@ -684,3 +684,8 @@ sustained 144 Hz play on a real device.
   now sits 10 px inside each net (`field.goalLineInset`) so half-over-the-line
   grazes no longer score. Expert `shotStandOff` retuned 0.62→0.80 to keep the
   difficulty ladder (13–7 vs Hard, 102 tests pass); SW cache `v5.0.49`.
+
+- **Stadyum 2 background** - replaced `assets/background-mobile-2.png` with
+  the updated `assets/background-mobile-2.jpeg` (1454x672, same aspect ratio);
+  map catalog, service-worker precache (`v5.0.50`), map tests and README now
+  accept JPEG backgrounds alongside PNGs (102 tests pass).

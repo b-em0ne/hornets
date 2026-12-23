@@ -10,7 +10,7 @@ test('mobile map catalog lists 10 unique stadiums and resolves fallbacks', () =>
     MOBILE_MAPS.map((map) => map.src),
     [
       './assets/background-mobile.png',
-      './assets/background-mobile-2.png',
+      './assets/background-mobile-2.jpeg',
       './assets/background-mobile-3.png',
       './assets/background-mobile-4.png',
       './assets/background-mobile-5.png',
@@ -26,8 +26,41 @@ test('mobile map catalog lists 10 unique stadiums and resolves fallbacks', () =>
   assertEqual(resolveMobileMap('unknown').id, DEFAULT_MAP_ID);
 });
 
-test('every mobile map background is a 1688x780 PNG and cached by the service worker', async () => {
+function imageInfo(bytes) {
   const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+  const isPng = pngSignature.every((value, index) => bytes[index] === value);
+  if (isPng) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { format: 'png', width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 2;
+    while (offset + 4 <= bytes.length) {
+      if (bytes[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = bytes[offset + 1];
+      if (marker === 0xd8 || marker === 0xd9) {
+        offset += 2;
+        continue;
+      }
+      const length = view.getUint16(offset + 2);
+      if ([0xc0, 0xc1, 0xc2, 0xc3].includes(marker)) {
+        return {
+          format: 'jpeg',
+          width: view.getUint16(offset + 7),
+          height: view.getUint16(offset + 5),
+        };
+      }
+      offset += 2 + length;
+    }
+  }
+  return null;
+}
+
+test('every mobile map background matches the canvas aspect and is cached by the service worker', async () => {
   const isNode = typeof process !== 'undefined' && Boolean(process.versions?.node);
   let fs = null;
   let swSource = '';
@@ -38,22 +71,25 @@ test('every mobile map background is a 1688x780 PNG and cached by the service wo
 
   for (const map of MOBILE_MAPS) {
     let bytes;
+    const fileUrl = new URL(`../${map.src.replace(/^\.\//, '')}`, import.meta.url);
     if (fs) {
-      const fileUrl = new URL(`../${map.src.replace(/^\.\//, '')}`, import.meta.url);
       assert(fs.existsSync(fileUrl), `${map.src} is missing`);
       bytes = fs.readFileSync(fileUrl);
     } else {
-      const fileUrl = new URL(`../${map.src.replace(/^\.\//, '')}`, import.meta.url);
       const response = await fetch(fileUrl);
       assert(response.ok, `${map.src} failed to load (${response.status})`);
       bytes = new Uint8Array(await response.arrayBuffer());
     }
-    for (let i = 0; i < pngSignature.length; i += 1) {
-      assert(bytes[i] === pngSignature[i], `${map.src} is not a PNG`);
-    }
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    assertEqual(view.getUint32(16), 1688, `${map.src} width`);
-    assertEqual(view.getUint32(20), 780, `${map.src} height`);
+    const info = imageInfo(bytes);
+    assert(info, `${map.src} is not a PNG or JPEG`);
+    const expectedFormat = map.src.endsWith('.png') ? 'png' : 'jpeg';
+    assertEqual(info.format, expectedFormat, `${map.src} format`);
+    const expectedAspect = 1688 / 780;
+    assert(
+      Math.abs(info.width / info.height - expectedAspect) < 0.005,
+      `${map.src} aspect ${info.width}x${info.height} does not match 1688x780`,
+    );
+    assert(info.width >= 1400, `${map.src} width ${info.width} is too small`);
     if (isNode) {
       assert(swSource.includes(`'${map.src}'`), `${map.src} missing from sw.js APP_SHELL`);
     }
