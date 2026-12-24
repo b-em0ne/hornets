@@ -97,38 +97,52 @@
             maçı kazanır.
           </p>
 
-          <div class="difficulty" role="group" aria-label="Bot zorluğu">
-            <span class="difficulty-label">Bot zorluğu</span>
-            <button class="chip" type="button" data-difficulty="easy" aria-pressed="false">Kolay</button>
-            <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Orta</button>
-            <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Zor</button>
-            <button class="chip" type="button" data-difficulty="expert" aria-pressed="false">Uzman</button>
-          </div>
+          <div class="menu-options-layout">
+            <div class="menu-settings-col">
+              <div class="difficulty" role="group" aria-label="Bot zorluğu">
+                <span class="difficulty-label">Bot zorluğu</span>
+                <button class="chip" type="button" data-difficulty="easy" aria-pressed="false">Kolay</button>
+                <button class="chip is-active" type="button" data-difficulty="medium" aria-pressed="true">Orta</button>
+                <button class="chip" type="button" data-difficulty="hard" aria-pressed="false">Zor</button>
+                <button class="chip" type="button" data-difficulty="expert" aria-pressed="false">Uzman</button>
+              </div>
 
-          <div class="difficulty" role="group" aria-label="Maç süresi">
-            <span class="difficulty-label">Maç süresi</span>
-            <button class="chip" type="button" data-match-seconds="40" aria-pressed="false">40 sn</button>
-            <button class="chip" type="button" data-match-seconds="60" aria-pressed="false">60 sn</button>
-            <button class="chip is-active" type="button" data-match-seconds="90" aria-pressed="true">90 sn</button>
-          </div>
+              <div class="difficulty" role="group" aria-label="Maç süresi">
+                <span class="difficulty-label">Maç süresi</span>
+                <button class="chip" type="button" data-match-seconds="40" aria-pressed="false">40 sn</button>
+                <button class="chip" type="button" data-match-seconds="60" aria-pressed="false">60 sn</button>
+                <button class="chip is-active" type="button" data-match-seconds="90" aria-pressed="true">90 sn</button>
+              </div>
 
-          <div class="difficulty" role="group" aria-label="Cihaz düzeni">
-            <span class="difficulty-label">Düzen</span>
-            <button class="chip" type="button" data-device="desktop" aria-pressed="false">Bilgisayar</button>
-            <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobil</button>
-          </div>
+              <div class="difficulty" role="group" aria-label="Cihaz düzeni">
+                <span class="difficulty-label">Düzen</span>
+                <button class="chip" type="button" data-device="desktop" aria-pressed="false">Bilgisayar</button>
+                <button class="chip" type="button" data-device="mobile" aria-pressed="false">Mobil</button>
+              </div>
 
-          <div class="difficulty" role="group" aria-label="Ses efektleri">
-            <span class="difficulty-label">Ses</span>
-            <button
-              class="chip sound-toggle"
-              type="button"
-              data-sound-toggle
-              aria-pressed="false"
-              aria-label="Sesi kapat"
-            >
-              Ses Açık
-            </button>
+              <div class="difficulty" role="group" aria-label="Ses efektleri">
+                <span class="difficulty-label">Ses</span>
+                <button
+                  class="chip sound-toggle"
+                  type="button"
+                  data-sound-toggle
+                  aria-pressed="false"
+                  aria-label="Sesi kapat"
+                >
+                  Ses Açık
+                </button>
+              </div>
+            </div>
+
+            <div class="menu-tournament-side">
+              <span class="menu-tournament-label">Turnuva</span>
+              <button id="btn-tournament-create" class="btn btn-tournament" type="button">
+                Turnuva Kur
+              </button>
+              <button id="btn-tournament-join" class="btn btn-tournament" type="button">
+                Turnuvaya Katıl
+              </button>
+            </div>
           </div>
 
           <div class="menu-actions">
@@ -140,8 +154,6 @@
             </button>
             <button id="btn-create" class="btn" type="button">Oda Kur</button>
             <button id="btn-join" class="btn" type="button">Odaya Katıl</button>
-            <button id="btn-tournament-create" class="btn" type="button">Turnuva Kur</button>
-            <button id="btn-tournament-join" class="btn" type="button">Turnuvaya Katıl</button>
           </div>
           <p id="league-note" class="menu-note league-menu-note" hidden></p>
 

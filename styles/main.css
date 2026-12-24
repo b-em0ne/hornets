@@ -424,6 +424,67 @@ h2 {
   outline-offset: 3px;
 }
 
+.menu-options-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: stretch;
+  gap: 14px;
+  margin: 14px 0 14px;
+}
+
+.menu-settings-col .difficulty {
+  justify-content: flex-start;
+  margin: 6px 0;
+}
+
+.menu-tournament-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border: 3px solid var(--outline);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf6, #ffe9b8);
+  box-shadow: 0 4px 0 rgba(23, 33, 43, 0.22);
+}
+
+.menu-tournament-label {
+  align-self: center;
+  margin-bottom: 1px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d85722;
+}
+
+.menu-tournament-side .btn {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .menu-options-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-tournament-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .menu-tournament-label {
+    flex-basis: 100%;
+  }
+
+  .menu-tournament-side .btn {
+    flex: 1 1 130px;
+  }
+}
+
 .menu-actions {
   display: flex;
   flex-wrap: wrap;
