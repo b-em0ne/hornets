@@ -49,12 +49,12 @@ export function resolveTournamentMapEntry(mapId, maps = []) {
 // Total slots = smallest configured slot size (4 or 8) that fits the humans.
 export function slotsForHumans(humanCount) {
   const sizes = [...T.slotSizes].sort((a, b) => a - b);
-  const count = Math.max(1, Math.min(T.maxPlayers, Math.floor(Number(humanCount) || 1)));
+  const count = Math.max(0, Math.min(T.maxPlayers, Math.floor(Number(humanCount) || 0)));
   return sizes.find((size) => size >= count) || sizes[sizes.length - 1];
 }
 
 export function botsForHumans(humanCount) {
-  const count = Math.max(1, Math.min(T.maxPlayers, Math.floor(Number(humanCount) || 1)));
+  const count = Math.max(0, Math.min(T.maxPlayers, Math.floor(Number(humanCount) || 0)));
   return Math.max(0, slotsForHumans(count) - count);
 }
 
@@ -100,6 +100,7 @@ export function createTournamentRoom({
   hostId,
   hostHead = DEFAULT_HEAD_ID,
   hostName = '',
+  dedicatedHost = false,
   botDifficulty = T.defaultBotDifficulty,
   matchSeconds = T.tournamentMatchSeconds,
   seed = 1,
@@ -108,6 +109,18 @@ export function createTournamentRoom({
   const head = hostHead || DEFAULT_HEAD_ID;
   const name =
     typeof hostName === 'string' && hostName.trim() ? hostName.trim() : head;
+  const hostOnly = Boolean(dedicatedHost);
+  const hostPlayer = {
+    id,
+    number: 1,
+    name,
+    head,
+    isHost: true,
+    isBot: false,
+    ready: false,
+    connected: true,
+    away: false,
+  };
   return {
     version: T.stateVersion,
     code: String(code || ''),
@@ -116,20 +129,9 @@ export function createTournamentRoom({
     settings: {
       botDifficulty: normalizeBotDifficulty(botDifficulty),
       matchSeconds: normalizeTournamentMatchSeconds(matchSeconds),
+      dedicatedHost: hostOnly,
     },
-    players: [
-      {
-        id,
-        number: 1,
-        name,
-        head,
-        isHost: true,
-        isBot: false,
-        ready: false,
-        connected: true,
-        away: false,
-      },
-    ],
+    players: hostOnly ? [] : [hostPlayer],
     seed: (Number(seed) || 1) >>> 0,
     rng: (Number(seed) || 1) >>> 0,
     revision: 0,
@@ -147,6 +149,7 @@ export function joinTournamentRoom(state, { id, head = DEFAULT_HEAD_ID, name = '
   if (state.phase !== TOURNAMENT_PHASES.LOBBY) return fail('started');
   const playerId = String(id || '');
   if (!playerId) return fail('invalid');
+  if (playerId === state.hostId) return fail('duplicate');
   if (state.players.some((player) => player.id === playerId)) return fail('duplicate');
   const humans = humanPlayers(state);
   if (humans.length >= T.maxPlayers) return fail('full');
@@ -584,18 +587,28 @@ export function advanceTournament(state, now = 0) {
       const deadlineReached =
         Number.isFinite(match.readyDeadline) && now >= match.readyDeadline;
       if (!allReady && !deadlineReached) continue;
-      if (humanIds.length === 1) {
-        const updated = { ...match, status: 'live', startedAt: now };
+      if (humanIds.length >= 1) {
+        const botControlledIds = Array.from(
+          new Set([
+            ...(match.botControlledIds || []),
+            ...[match.homeId, match.awayId].filter((playerId) => {
+              const player = getTournamentPlayer(next, playerId);
+              return Boolean(player && !player.isBot && player.away);
+            }),
+          ]),
+        );
+        const updated = {
+          ...match,
+          status: 'live',
+          startedAt: now,
+          botControlledIds,
+        };
         next = { ...next, matches: replaceMatch(next.matches, updated) };
-        events.push({ type: 'start-bot-match', matchId: match.id, playerId: humanIds[0] });
-      } else {
-        const updated = { ...match, status: 'starting', startedAt: now };
-        next = { ...next, matches: replaceMatch(next.matches, updated) };
-        events.push({ type: 'ask-match-host', matchId: match.id, playerId: match.homeId });
+        events.push({ type: 'start-match', matchId: match.id });
+        changed = true;
+        localChanged = true;
+        started = true;
       }
-      changed = true;
-      localChanged = true;
-      started = true;
     }
     const currentRound = next.rounds[next.roundIndex];
     const currentMatches = currentRound.matchIds.map((id) => getMatch(next, id));
@@ -795,6 +808,25 @@ export function reportMatchResult(state, matchId, reporterId, score, now = 0) {
   return { ok: true, state: advanced.state, events: [...events, ...advanced.events] };
 }
 
+// Central host authority: the host simulation owns every match result (no
+// player reports). Settles ties with the seeded shootout and advances rounds.
+export function completeTournamentMatch(state, matchId, score, now = 0) {
+  if (!state || state.phase !== TOURNAMENT_PHASES.ROUND) return fail('not-round');
+  const match = getMatch(state, matchId);
+  if (!match) return fail('not-found');
+  if (match.status !== 'live') return fail('not-live');
+  if (
+    !Array.isArray(score) ||
+    score.length !== 2 ||
+    !score.every((value) => Number.isInteger(value) && value >= 0 && value <= 99)
+  ) {
+    return fail('invalid-score');
+  }
+  let next = bump(state, {});
+  next = settleMatchState(next, getMatch(next, matchId), score, now, false);
+  return advanceTournament(next, now);
+}
+
 export function recordTournamentLiveScore(state, matchId, reporterId, score) {
   if (!state || state.phase !== TOURNAMENT_PHASES.ROUND) return fail('not-round');
   const match = getMatch(state, matchId);
@@ -838,10 +870,9 @@ function pickAwayBotDifficulty(state, rng) {
 }
 
 // A player disconnected/left during the tournament. Mark them away (bot takes
-// over their character), start the 30s reconnect window, convert an unstarted
-// handshake to a bot match, or tell the remaining online opponent to continue
-// with a bot at the current score. With no human left, the host finishes the
-// match from the latest reported score with a seeded bot remainder.
+// over their character at the current score), start the 30s reconnect window.
+// The central host simulation replaces a live side with a bot on receipt of
+// replace-with-bot; future matches treat an away human as bot-controlled.
 export function handleTournamentDisconnect(state, playerId, now = 0) {
   if (!state || state.phase !== TOURNAMENT_PHASES.ROUND) return fail('not-round');
   const player = getTournamentPlayer(state, playerId);
@@ -897,67 +928,18 @@ export function handleTournamentDisconnect(state, playerId, now = 0) {
   );
   const updatedMatch = { ...activeMatch, botControlledIds };
   next = { ...next, matches: replaceMatch(next.matches, updatedMatch) };
-  const active = activeHumanIds(next, updatedMatch);
-
-  if (active.length === 0) {
-    const base = Array.isArray(updatedMatch.liveScore)
-      ? updatedMatch.liveScore
-      : [0, 0];
-    const home = getTournamentPlayer(next, updatedMatch.homeId);
-    const away = getTournamentPlayer(next, updatedMatch.awayId);
-    let rng = next.rng;
-    const random = () => {
-      const draw = takeDraw(rng);
-      rng = draw.rng;
-      return draw.value;
-    };
-    const remainder = simulateScore(
-      matchBotStrength(home, next.settings.botDifficulty),
-      matchBotStrength(away, next.settings.botDifficulty),
-      random,
-    );
-    const elapsed = Math.max(0, now - (updatedMatch.startedAt ?? now));
-    const remaining = Math.max(
-      0,
-      Math.min(1, 1 - elapsed / Math.max(1, T.tournamentMatchSeconds * 1000)),
-    );
-    const finalScore = [
-      Math.min(99, base[0] + Math.round(remainder.homeGoals * remaining)),
-      Math.min(99, base[1] + Math.round(remainder.awayGoals * remaining)),
-    ];
-    next = settleMatchState(
-      { ...next, rng },
-      getMatch(next, updatedMatch.id),
-      finalScore,
-      now,
-      true,
-    );
-    const advanced = advanceTournament(next, now);
-    return { ok: true, state: advanced.state, events: advanced.events };
-  }
-
-  if (active.length === 1) {
-    const remainingId = active[0];
-    const stored = updatedMatch.reports?.[remainingId];
-    if (Array.isArray(stored)) {
-      next = settleMatchState(next, getMatch(next, updatedMatch.id), stored, now, false);
-      const advanced = advanceTournament(next, now);
-      return { ok: true, state: advanced.state, events: advanced.events };
-    }
-    events.push({
-      type: 'takeover-match',
-      matchId: updatedMatch.id,
-      playerId,
-      remainingPlayerId: remainingId,
-      botDifficulty: updatedPlayer.botDifficulty,
-    });
-  }
+  events.push({
+    type: 'replace-with-bot',
+    matchId: updatedMatch.id,
+    playerId,
+    botDifficulty: updatedPlayer.botDifficulty,
+  });
   return { ok: true, state: next, events };
 }
 
-// Reconnect within reconnectWindowMs. A still-live match already taken over by
-// the bot keeps its botControlledIds until the dead ball (match end); future
-// matches are controlled by the returning human again.
+// Reconnect within reconnectWindowMs. If their current live match was already
+// handed to a bot, the host simulation hands control back at the next dead
+// ball (goal/kickoff); otherwise they are immediately active for the next match.
 export function reconnectTournamentPlayer(state, playerId, now = 0) {
   if (!state || state.phase !== TOURNAMENT_PHASES.ROUND) return fail('not-round');
   const player = getTournamentPlayer(state, playerId);
@@ -980,11 +962,36 @@ export function reconnectTournamentPlayer(state, playerId, now = 0) {
   const next = bump(state, {
     players: state.players.map((row) => (row.id === playerId ? updated : row)),
   });
-  return {
-    ok: true,
-    state: next,
-    events: [{ type: 'reconnected', playerId }],
+  const events = [{ type: 'reconnected', playerId }];
+  const round = next.rounds[next.roundIndex];
+  const liveMatch = round
+    ? round.matchIds
+        .map((id) => getMatch(next, id))
+        .find(
+          (match) =>
+            match &&
+            match.status === 'live' &&
+            (match.botControlledIds || []).includes(playerId),
+        )
+    : null;
+  if (liveMatch) {
+    events.push({ type: 'handback-pending', matchId: liveMatch.id, playerId });
+  }
+  return { ok: true, state: next, events };
+}
+
+// Called by the host simulation when the next dead ball lets a reconnected
+// human take their side back from the bot.
+export function clearMatchBotControl(state, matchId, playerId) {
+  if (!state || state.phase !== TOURNAMENT_PHASES.ROUND) return fail('not-round');
+  const match = getMatch(state, matchId);
+  if (!match) return fail('not-found');
+  if (!(match.botControlledIds || []).includes(playerId)) return ok(state);
+  const updated = {
+    ...match,
+    botControlledIds: match.botControlledIds.filter((id) => id !== playerId),
   };
+  return ok(bump(state, { matches: replaceMatch(state.matches, updated) }));
 }
 
 export function expireTournamentDisconnects(state, now = 0) {

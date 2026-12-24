@@ -179,54 +179,71 @@ version handshake, wrong code, full room, started-tournament rejection).
 Each tab keeps a player token in `sessionStorage`; a reload can rejoin with the
 same token.
 
-- **Lobby:** 2–8 humans, each with a picked head and Ready toggle. **Start** is
-  host-only and enabled when at least 2 humans are ready. The lobby shows the
-  planned slots and how many bots will be added. The host picks bot difficulty:
-  Kolay / Orta / Zor / Uzman / Karışık (mixed picks per bot from the seeded RNG)
-  and match duration: **40 / 60 / 90 sn**. Player labels are the chosen character
-  names (e.g. Emre, Burak), not “Player 1 / Player 2”.
-- **Bracket:** 1–4 humans fill the smallest 4-team bracket (rest bots); 5–8
-  fill 8 (rest bots). The seeded shuffle spreads bots across distinct round-1
-  pairs whenever possible, so bots do not meet each other in round 1 when it
-  can be avoided. 4 slots = semis + final + third-place match; 8 slots =
-  quarters + semis + final + third-place. The bracket screen shows every created
-  round, live results, the player's highlighted next match and a waiting state
-  for other matches.
-- **Matches:** each round's matches run in parallel. A match starts when every
-  human in it presses Ready, or automatically after the 20 s ready timeout.
-  Human-vs-human uses the existing online-match code (the first-listed player
-  creates the match room and picks a random map from the League map pool, then
-  the tournament host relays the rendezvous/code/map id to the opponent;
-  unknown map ids fall back to the default). The tournament host accepts the
-  score once both humans agree, otherwise uses the match host's score and logs
-  a warning. Human-vs-bot is played locally against the existing bot; bot-vs-bot
-  is simulated by the host with the League simulation and seeded RNG. Match
-  length is the host's lobby choice (`state.settings.matchSeconds`, default
-  `CONFIG.tournament.tournamentMatchSeconds`, 90 s). Augments follow normal
-  match rules.
+- **Dedicated Host option:** creating a room offers **Sadece Ev Sahibi
+  (Oynamam)** and **Ev Sahibi + Oyna** prominently; mobile defaults to Host +
+  Play. In host-only mode the host has no character and takes no slot: the 1–8
+  joining players fill the 4/8 slots (bots fill the rest), minimums/limits apply
+  to joining players only, and the lobby shows the chosen mode.
+- **Lobby:** joining humans each pick a head and Ready toggle. **Start** is
+  host-only and enabled when at least 2 joining humans are ready. The lobby
+  shows planned slots, bots to add, host mode, host-chosen bot difficulty
+  (Kolay / Orta / Zor / Uzman / Karışık) and match duration (**40 / 60 / 90 sn**).
+  Player labels are the chosen character names (e.g. Emre, Burak).
+- **Bracket:** 1–4 joining players fill the smallest 4-team bracket (rest
+  bots); 5–8 fill 8 (rest bots). The seeded shuffle spreads bots across distinct
+  round-1 pairs whenever possible. 4 slots = semis + final + third-place match;
+  8 slots = quarters + semis + final + third-place. The bracket screen shows
+  every created round, live results, the player's highlighted next match and a
+  waiting state for other matches.
+- **Central host simulation:** the host is the authority for **every** match and
+  runs all ongoing matches in one simulation loop with several independent
+  matches using the existing `createMatch`/`advance`/bot code (never duplicated
+  physics). Matches of a round run in parallel up to `maxParallelMatches`
+  (default 4); simulated bot-vs-bot matches still finish instantly as a seeded
+  score. A match starts when every human in it is Ready or after the 20 s ready
+  timeout. Each match picks a random League map from the pool (unknown ids fall
+  back to default), uses the host's chosen match duration and follows normal
+  augment rules. Players never connect to each other; all match data travels
+  through the tournament host.
+- **Channels & clients:** each player connects to the host with two PeerJS data
+  channels: a reliable ordered channel for tournament events (join/state/bracket,
+  match start/end, goals, pause, host warnings) and an unreliable unordered
+  channel for match `input` and `snap` messages. Players only send inputs and
+  receive snapshots for their own match; snapshots are sent only to that match's
+  two players; inputs from non-participants are ignored. Clients use interpolation
+  like the existing online mode and can toggle a **F3** overlay showing their
+  ping to the host and a weak-connection warning.
+- **Host screen & device loop:** the dedicated host screen never renders a
+  match: it shows the bracket, a live list of ongoing matches with text score
+  and remaining time, every player's ping to the host, and a **Duraklat / Devam
+  Et** pause button. The host simulation runs on a fixed 60 Hz timestep with a
+  catch-up limit driven by a Web Worker timer (MessageChannel fallback),
+  independent from `requestAnimationFrame` drawing; a screen Wake Lock is
+  requested where supported. If the host tab stays hidden longer than
+  `hostHiddenWarningSeconds`, the host and all players show “Host window is in
+  the background, the game may lag.”
 - **Knockout finish:** matches use golden goal with a `knockoutGoldenGoalSeconds`
   (30 s) limit. If still level, the host decides a seeded coin-flip penalty
   shootout (5 kicks each, sudden death) shown as a simple text box on the result
   screen. The podium screen shows 1st/2nd/3rd with heads and names and a Back
   to menu button.
-- **Disconnects:** a player who disconnects/leaves during a match is marked
-  **Uzakta** (away) in the bracket and a bot takes over their character at the
-  current score (the remaining online human continues locally with a bot
-  opponent and reports the result; a purely local human-vs-bot match is finished
-  by the host from the latest reported live score plus a seeded bot remainder).
-  Between matches they stay in the bracket and are bot-controlled. Reconnecting
-  with the same token within 30 s restores control (the in-progress match that
-  the bot already took over finishes with the bot; control returns at the next
-  match/dead ball); after the window the bot keeps the character for the rest of
-  the tournament. **If the tournament host disconnects, the tournament ends for
-  everyone with a clear “Turnuva İptal Edildi” message — there is no host
+- **Disconnects:** a player who disconnects/leaves is marked **Uzakta** in the
+  bracket and a bot takes over their side at the current score in the host's
+  running simulation; between matches they stay in the bracket under bot control.
+  Reconnecting with the same token within 30 s restores control: if their live
+  match is already under bot control, the host hands control back at the next
+  dead ball (goal pause/kickoff); after the window the bot keeps the character
+  for the rest of the tournament. **If the host disconnects, the tournament ends
+  for everyone with a clear “Turnuva İptal Edildi” message — there is no host
   migration in this version.**
 - **Limits:** like online 1v1 this uses only the public PeerJS/STUN setup with
   no TURN relay; symmetric NAT/carriers may block direct WebRTC. The connecting
   screen shows a slow-server hint and a Retry button. All tournament numbers
   (slot sizes, max players, min humans, timeouts, match length, ready timeout,
-  reconnect window, snapshot/broadcast rates, bot strengths, penalty settings)
-  live in `CONFIG.tournament` in `src/config.js`.
+  reconnect window, max parallel matches, match snapshot rate, host view rate,
+  ping interval, weak-ping limit, background warning delay, host loop rate,
+  catch-up limit, bot strengths, penalty settings) live in `CONFIG.tournament`
+  in `src/config.js`.
 
 ## Bot
 
@@ -332,7 +349,11 @@ src/
   online.js                PeerJS rooms/handshake/input/snapshot/ping transport
   tournament.js            pure tournament room: lobby, seeded bracket, results,
                            penalties, disconnects/reconnects
-  tournament-net.js        star-topology PeerJS room transport + reconnect/reject
+  tournament-host.js       central host simulation: parallel matches, bots,
+                           snapshot targets, inputs, pause/handback, live list
+  host-loop.js             fixed-timestep stepper + Worker/MessageChannel timer
+  tournament-net.js        star-topology PeerJS transport, reliable + fast
+                           channels, reconnect/reject, ping
   bot.js                   seeded, pure bot -> the same per-player input object
   physics.js               pure body simulation: input -> next state
   game.js                  pure rules: phases, clock, goals, golden goal
@@ -349,7 +370,9 @@ tests/
   movement.test.js         speed, jump shape, foot interpolation
   bot.test.js              bot contract, determinism, fairness, difficulty ladder
   tournament.test.js       lobby slots, brackets, results, penalties, fake-peer
-                           tournament, disconnects/reconnects
+                           tournament, channels, disconnects/reconnects
+  tournament-host.test.js  central host parallel matches, snapshot targeting,
+                           host-only rooms, full simulated 8-slot tournament
 ```
 
 Data flow, once per simulation tick:
@@ -779,3 +802,15 @@ sustained 144 Hz play on a real device.
   Host can pick tournament match duration 40 / 60 / 90 sn in the lobby (synced
   to all clients and used for human/h2h matches). SW cache `v5.0.54`; 129 tests
   pass.
+
+- **Dedicated Host + central tournament simulation** - tournament creation now
+  offers **Sadece Ev Sahibi (Oynamam)** / **Ev Sahibi + Oyna** (phone default
+  Host + Play). Host-only rooms keep the host out of slots/characters; joining
+  players + bots fill 4/8 slots. The host simulates every match centrally with
+  `createTournamentHost` (existing `createMatch`/`advance`/bots, parallel up to
+  `maxParallelMatches`, instant bot-vs-bot), sends fast snapshots only to each
+  match's players, ignores non-participant inputs, shows bracket/live list/pings
+  with a Pause button, and runs on a fixed Worker/MessageChannel loop with Wake
+  Lock and background-tab warning. Reliable/fast PeerJS channels, pending-input
+  timeout, dead-ball reconnect handback, F3 ping/weak-connection overlay, and
+  ping list added. SW cache `v5.0.55`; 137 tests pass.

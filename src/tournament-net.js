@@ -91,9 +91,14 @@ export function createTournamentNet(options = {}) {
   let roomState = null;
   let peer = null;
   let hostConn = null;
+  let fastConn = null;
   let hostConnTimeout = 0;
   let connectTimer = 0;
+  let hostPingTimer = 0;
+  let guestPingTimer = 0;
+  let pingMs = null;
   const connections = new Map();
+  const fastConnections = new Map();
 
   const emit = (name, ...args) => {
     if (typeof handlers[name] === 'function') handlers[name](...args);
@@ -130,6 +135,29 @@ export function createTournamentNet(options = {}) {
     if (hostConnTimeout) clearTimeoutFn(hostConnTimeout);
     connectTimer = 0;
     hostConnTimeout = 0;
+    if (hostPingTimer) clearInterval(hostPingTimer);
+    if (guestPingTimer) clearInterval(guestPingTimer);
+    hostPingTimer = 0;
+    guestPingTimer = 0;
+  }
+
+  function startHostPing() {
+    if (hostPingTimer || typeof setInterval !== 'function') return;
+    hostPingTimer = setInterval(() => {
+      if (role !== 'host') return;
+      const ts = Date.now();
+      for (const conn of fastConnections.values()) {
+        if (conn?.open !== false) send(conn, { t: 'ping', ts });
+      }
+    }, T.pingIntervalMs);
+  }
+
+  function startGuestPing() {
+    if (guestPingTimer || typeof setInterval !== 'function') return;
+    guestPingTimer = setInterval(() => {
+      if (role !== 'guest' || !fastConn) return;
+      send(fastConn, { t: 'ping', ts: Date.now() });
+    }, T.pingIntervalMs);
   }
 
   function teardown() {
@@ -144,6 +172,11 @@ export function createTournamentNet(options = {}) {
     const oldHostConn = hostConn;
     hostConn = null;
     detach(oldHostConn);
+    const oldFastConn = fastConn;
+    fastConn = null;
+    detach(oldFastConn);
+    for (const conn of fastConnections.values()) detach(conn);
+    fastConnections.clear();
     const oldPeer = peer;
     peer = null;
     if (oldPeer) {
@@ -204,15 +237,34 @@ export function createTournamentNet(options = {}) {
     }, 400);
   }
 
+  function detachFastForPlayer(playerId) {
+    const conn = fastConnections.get(playerId);
+    fastConnections.delete(playerId);
+    if (!conn) return;
+    const entry = connections.get(conn);
+    if (entry) {
+      connections.delete(conn);
+      if (entry.timer) clearTimeoutFn(entry.timer);
+    }
+    detach(conn);
+  }
+
   function dropHostConnection(entry) {
     const conn = entry?.conn;
     if (!entry || connections.get(conn) !== entry) return;
     connections.delete(conn);
     if (entry.timer) clearTimeoutFn(entry.timer);
     detach(conn);
+    if (entry.kind === 'fast') {
+      if (fastConnections.get(entry.playerId) === conn) {
+        fastConnections.delete(entry.playerId);
+      }
+      return;
+    }
     if (role !== 'host' || !entry.playerId) return;
+    detachFastForPlayer(entry.playerId);
     // Lobby disconnects simply free the slot. In-tournament takeovers are
-    // handled by the bracket layer in a later step.
+    // handled by the bracket layer on receipt of onPlayerDisconnect.
     if (roomState?.phase === 'lobby') {
       const result = leaveTournamentRoom(roomState, entry.playerId);
       if (result.ok) {
@@ -227,7 +279,64 @@ export function createTournamentNet(options = {}) {
 
   function handleHostData(entry, data) {
     if (!data || typeof data !== 'object' || connections.get(entry.conn) !== entry) return;
-    if (data.t === 'ping') {
+    if (data.t === 'ping' && entry.kind === 'fast') {
+      send(entry.conn, { t: 'pong', ts: data.ts });
+      return;
+    }
+    if (data.t === 'fast-hello') {
+      if (entry.kind === 'fast' && entry.playerId) return;
+      if (data.v !== VERSION) {
+        rejectConnection(entry.conn, 'version');
+        return;
+      }
+      const token = typeof data.token === 'string' ? data.token.trim() : '';
+      const reliableEntry = [...connections.values()].find(
+        (other) =>
+          other !== entry &&
+          other.kind === 'reliable' &&
+          other.playerId === token &&
+          other.conn?.open,
+      );
+      const knownPlayer = Boolean(
+        token &&
+          (roomState?.players?.some((player) => player.id === token && !player.isBot) ||
+            reliableEntry),
+      );
+      if (!token || !knownPlayer) {
+        rejectConnection(entry.conn, 'invalid');
+        return;
+      }
+      entry.kind = 'fast';
+      entry.playerId = token;
+      if (entry.timer) {
+        clearTimeoutFn(entry.timer);
+        entry.timer = 0;
+      }
+      const oldFast = fastConnections.get(token);
+      if (oldFast && oldFast !== entry.conn) {
+        const oldEntry = connections.get(oldFast);
+        fastConnections.delete(token);
+        if (oldEntry) {
+          connections.delete(oldFast);
+          if (oldEntry.timer) clearTimeoutFn(oldEntry.timer);
+        }
+        detach(oldFast);
+      }
+      fastConnections.set(token, entry.conn);
+      startHostPing();
+      send(entry.conn, { t: 'fast-ready', v: VERSION });
+      return;
+    }
+    if (entry.kind === 'fast') {
+      if (entry.playerId && data.t === 'input') {
+        emit('onFastMessage', entry.playerId, data);
+      } else if (entry.playerId && data.t === 'pong' && typeof data.ts === 'number') {
+        const ms = Math.max(0, Math.round(Date.now() - data.ts));
+        emit('onPlayerPing', entry.playerId, ms);
+      }
+      return;
+    }
+    if (data.t === 'ping' && entry.kind === 'reliable' && entry.playerId) {
       send(entry.conn, { t: 'pong', ts: data.ts });
       return;
     }
@@ -270,6 +379,7 @@ export function createTournamentNet(options = {}) {
           );
           return;
         }
+        entry.kind = 'reliable';
         entry.playerId = token;
         if (entry.timer) {
           clearTimeoutFn(entry.timer);
@@ -284,6 +394,7 @@ export function createTournamentNet(options = {}) {
         });
         broadcastState();
         emit('onState', roomState, localId);
+        emit('onPlayerReconnected', token, resumed.events || []);
         return;
       }
       if (roomState.phase !== 'lobby') {
@@ -302,6 +413,7 @@ export function createTournamentNet(options = {}) {
         rejectConnection(entry.conn, joined.error);
         return;
       }
+      entry.kind = 'reliable';
       entry.playerId = token;
       if (entry.timer) {
         clearTimeoutFn(entry.timer);
@@ -360,7 +472,7 @@ export function createTournamentNet(options = {}) {
   }
 
   function attachIncoming(incoming) {
-    const entry = { conn: incoming, playerId: null, timer: 0 };
+    const entry = { conn: incoming, playerId: null, kind: 'pending', timer: 0 };
     connections.set(incoming, entry);
     entry.timer = setTimeoutFn(() => {
       if (connections.get(incoming) === entry && !entry.playerId) {
@@ -384,7 +496,7 @@ export function createTournamentNet(options = {}) {
     });
   }
 
-  function hostRoom({ token, head = DEFAULT_HEAD_ID, name = '', botDifficulty, matchSeconds, seed } = {}) {
+  function hostRoom({ token, head = DEFAULT_HEAD_ID, name = '', dedicatedHost = false, botDifficulty, matchSeconds, seed } = {}) {
     teardown();
     role = 'host';
     localId = String(token || 'host');
@@ -428,6 +540,7 @@ export function createTournamentNet(options = {}) {
           hostId: localId,
           hostHead: ownHead,
           hostName: ownName,
+          dedicatedHost: Boolean(dedicatedHost),
           botDifficulty,
           matchSeconds,
           seed: roomSeed,
@@ -483,9 +596,18 @@ export function createTournamentNet(options = {}) {
   function sendToPlayer(playerId, data) {
     if (role !== 'host') return false;
     for (const [conn, entry] of connections) {
-      if (entry.playerId === playerId) return send(conn, data);
+      if (entry.playerId === playerId && entry.kind === 'reliable') {
+        return send(conn, data);
+      }
     }
     return false;
+  }
+
+  function sendFastToPlayer(playerId, data) {
+    if (role !== 'host') return false;
+    const conn = fastConnections.get(playerId);
+    if (!conn) return false;
+    return send(conn, data);
   }
 
   function sendToAllJoined(data, exceptPlayerId = null) {
@@ -496,6 +618,67 @@ export function createTournamentNet(options = {}) {
       if (send(conn, data)) count += 1;
     }
     return count;
+  }
+
+  function handleGuestFastData(data, target) {
+    if (!data || typeof data !== 'object' || target !== fastConn) return;
+    if (data.t === 'ping') {
+      send(target, { t: 'pong', ts: data.ts });
+      return;
+    }
+    if (data.t === 'pong') {
+      if (typeof data.ts !== 'number') return;
+      pingMs = Math.max(0, Math.round(Date.now() - data.ts));
+      emit('onPing', pingMs);
+      return;
+    }
+    if (data.t === 'fast-ready') {
+      startGuestPing();
+      send(target, { t: 'ping', ts: Date.now() });
+      return;
+    }
+    if (data.t === 'snap') emit('onHostFastMessage', data);
+  }
+
+  function ensureFastChannel() {
+    if (role !== 'guest' || fastConn || !peer || typeof peer.connect !== 'function') return;
+    let target;
+    try {
+      target = peer.connect(T.roomPrefix + code, {
+        reliable: false,
+        ordered: false,
+        maxRetransmits: 0,
+        serialization: 'json',
+      });
+    } catch {
+      return;
+    }
+    fastConn = target;
+    const my = session;
+    const opened = () => {
+      if (my !== session || fastConn !== target) return;
+      send(target, { t: 'fast-hello', v: VERSION, token: localId });
+    };
+    target.on('open', opened);
+    if (target.open) opened();
+    target.on('data', (data) => {
+      if (my !== session || fastConn !== target) return;
+      handleGuestFastData(data, target);
+    });
+    target.on('close', () => {
+      if (my !== session || fastConn !== target) return;
+      fastConn = null;
+      if (guestPingTimer) clearInterval(guestPingTimer);
+      guestPingTimer = 0;
+    });
+    target.on('error', () => {
+      if (my !== session || fastConn !== target) return;
+      if (!target.open) {
+        fastConn = null;
+        if (guestPingTimer) clearInterval(guestPingTimer);
+        guestPingTimer = 0;
+      }
+    });
   }
 
   function handleGuestData(data, target) {
@@ -512,6 +695,7 @@ export function createTournamentNet(options = {}) {
           clearTimeoutFn(connectTimer);
           connectTimer = 0;
         }
+        ensureFastChannel();
         emit('onState', roomState, localId);
         return;
       }
@@ -743,8 +927,15 @@ export function createTournamentNet(options = {}) {
       if (!data || typeof data !== 'object') return false;
       return send(hostConn, data);
     },
+    sendFast(data) {
+      if (role !== 'guest' || !fastConn || !fastConn.open) return false;
+      if (!data || typeof data !== 'object') return false;
+      return send(fastConn, data);
+    },
     sendToPlayer,
+    sendFastToPlayer,
     sendToAllJoined,
+    getPing: () => pingMs,
     getRole: () => role,
     getCode: () => code,
     getState: () => roomState,

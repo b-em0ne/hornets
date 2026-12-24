@@ -6,6 +6,8 @@ import {
   botsForHumans,
   canStartTournament,
   cancelTournament,
+  clearMatchBotControl,
+  completeTournamentMatch,
   createTournamentRoom,
   expireTournamentDisconnects,
   getTournamentLobbyInfo,
@@ -279,6 +281,10 @@ function makeSide(bus, label, options = {}) {
     closed: [],
     notices: [],
     disconnects: [],
+    fastMessages: [],
+    hostFastMessages: [],
+    playerPings: [],
+    pings: [],
   };
   side.net = createTournamentNet({
     peerFactory: bus.peerFactory,
@@ -306,6 +312,29 @@ function makeSide(bus, label, options = {}) {
       onClientMessage(playerId, data) {
         if (typeof options.onClientMessage === 'function') {
           options.onClientMessage(playerId, data);
+        }
+      },
+      onFastMessage(playerId, data) {
+        side.fastMessages.push({ playerId, data });
+        if (typeof options.onFastMessage === 'function') {
+          options.onFastMessage(playerId, data);
+        }
+      },
+      onHostFastMessage(data) {
+        side.hostFastMessages.push(data);
+        if (typeof options.onHostFastMessage === 'function') {
+          options.onHostFastMessage(data);
+        }
+      },
+      onPlayerPing(playerId, ping) {
+        side.playerPings.push({ playerId, ping });
+      },
+      onPing(ping) {
+        side.pings.push(ping);
+      },
+      onPlayerReconnected(playerId, events) {
+        if (typeof options.onPlayerReconnected === 'function') {
+          options.onPlayerReconnected(playerId, events);
         }
       },
     },
@@ -364,6 +393,32 @@ test('host/client lobby connects through star transport, syncs ready/head/diffic
   await flush();
   assertEqual(host.latest().state.players.length, 1, 'leaving guest removed from lobby');
   assertEqual(host.latest().state.players[0].id, 'host-token');
+});
+
+test('separate fast channel carries inputs and snapshots; reliable stays for room events', async () => {
+  const bus = fakeBus();
+  const host = makeSide(bus, 'host', { generateCode: () => 'ABCDE' });
+  host.net.hostRoom({ token: 'host-token', head: 'metin', seed: 1 });
+  await flush();
+  const guest = makeSide(bus, 'guest');
+  guest.net.joinRoom({ code: 'ABCDE', token: 'guest-1', head: 'emre' });
+  await flush();
+  await flush();
+  const input = { left: true, right: false, jump: false, kick: false, fireShot: false };
+  assert(guest.net.sendFast({ t: 'input', matchId: 'm0', seq: 1, input }), 'fast send works');
+  await flush();
+  assertEqual(host.fastMessages.length, 1, 'host receives fast input message');
+  assertEqual(host.fastMessages[0].playerId, 'guest-1');
+  assertEqual(host.fastMessages[0].data.matchId, 'm0');
+  assert(host.net.sendFastToPlayer('guest-1', { t: 'snap', matchId: 'm0', seq: 1, state: { tick: 1 } }));
+  await flush();
+  assertEqual(guest.hostFastMessages.length, 1, 'guest receives fast snapshot');
+  assertEqual(guest.hostFastMessages[0].matchId, 'm0');
+  assertEqual(guest.hostFastMessages[0].state.tick, 1);
+  // Reliable room state remains separate from the fast channel.
+  host.net.setMatchSeconds(60);
+  await flush();
+  assertEqual(host.fastMessages.length, 1, 'reliable events do not use fast channel');
 });
 
 test('duplicate join, full room, version mismatch and wrong code are rejected', async () => {
@@ -493,20 +548,11 @@ function driveMatchToResult(state, matchId, score, now = 1100) {
       match = getMatch(next, matchId);
     }
   }
-  if (match.status === 'starting') {
-    const hostId = match.homeId;
-    const rendezvous = setMatchRendezvous(next, matchId, hostId, 'ABCDE', 'classic', now);
-    assert(rendezvous.ok, `rendezvous failed: ${rendezvous.error || ''}`);
-    next = rendezvous.state;
-  }
   match = getMatch(next, matchId);
   assertEqual(match.status, 'live', `match ${matchId} should be live`);
-  for (const playerId of humans) {
-    const reported = reportMatchResult(next, matchId, playerId, score, now);
-    assert(reported.ok, `report failed: ${reported.error || ''}`);
-    next = reported.state;
-  }
-  return next;
+  const completed = completeTournamentMatch(next, matchId, score, now);
+  assert(completed.ok, `complete failed: ${completed.error || ''}`);
+  return completed.state;
 }
 
 function driveTournamentToEnd(state, now = 1100) {
@@ -677,12 +723,12 @@ test('ready lock and 20 second timeout start matches automatically', () => {
   advanced = advanceTournament(state, before.readyDeadline);
   assertEqual(getMatch(advanced.state, matchId).status, 'live');
   assert(
-    advanced.events.some((event) => event.type === 'start-bot-match' && event.matchId === matchId && event.playerId === humanId),
-    'timeout should emit start-bot-match',
+    advanced.events.some((event) => event.type === 'start-match' && event.matchId === matchId),
+    'timeout should emit start-match for the host simulation',
   );
 });
 
-test('human vs human: both ready -> rendezvous -> agreeing and disagreeing reports', () => {
+test('host authority: both players ready starts one central match and completes it', () => {
   let state = startedRoom(4, { seed: 11, botDifficulty: 'medium' });
   assertEqual(botPlayers(state).length, 0, '4 humans fill 4 slots');
   const matchId = state.rounds[0].matchIds[0];
@@ -696,56 +742,25 @@ test('human vs human: both ready -> rendezvous -> agreeing and disagreeing repor
   state = ready.state;
   assertEqual(getMatch(state, matchId).status, 'waiting');
   assertEqual(ready.events.length, 0);
-  // Second ready emits ask-match-host to the first-listed player.
+  // Second ready starts the match immediately in the central host.
   ready = markMatchReady(state, matchId, awayId, 1100);
   assert(ready.ok);
   state = ready.state;
-  assertEqual(getMatch(state, matchId).status, 'starting');
-  assert(
-    ready.events.some((e) => e.type === 'ask-match-host' && e.playerId === homeId),
-    'home player should be asked to host the online match',
-  );
-  assertEqual(
-    setMatchRendezvous(state, matchId, awayId, 'ABCDE', 'classic', 1100).error,
-    'not-host',
-    'only first-listed home may create rendezvous',
-  );
-  const rendezvous = setMatchRendezvous(state, matchId, homeId, 'ABCDE', 'twin-platforms', 1100);
-  assert(rendezvous.ok);
-  state = rendezvous.state;
   assertEqual(getMatch(state, matchId).status, 'live');
-  assertEqual(getMatch(state, matchId).code, 'ABCDE');
-  assertEqual(getMatch(state, matchId).mapId, 'twin-platforms');
   assert(
-    rendezvous.events.some((e) => e.type === 'join-match' && e.playerId === awayId && e.code === 'ABCDE'),
-    'away player gets join event',
+    ready.events.some((e) => e.type === 'start-match' && e.matchId === matchId),
+    'both ready emits start-match once',
   );
-
-  // First report waits for the second player.
-  let report = reportMatchResult(state, matchId, homeId, [3, 1], 1200);
-  assert(report.ok);
-  assertEqual(getMatch(report.state, matchId).status, 'live');
-  assertEqual(report.events.length, 0);
-  // Disagreement uses the match host (home) score and warns.
-  const disagree = reportMatchResult(report.state, matchId, awayId, [0, 5], 1200);
-  assert(disagree.ok);
-  const settled = getMatch(disagree.state, matchId);
+  assertEqual(ready.events.filter((e) => e.type === 'start-match').length, 1);
+  const completed = completeTournamentMatch(state, matchId, [3, 1], 1200);
+  assert(completed.ok);
+  const settled = getMatch(completed.state, matchId);
   assertEqual(settled.status, 'done');
-  assertEqual(settled.score, [3, 1], 'home host report wins disagreement');
+  assertEqual(settled.score, [3, 1]);
   assertEqual(settled.winnerId, homeId);
-  assert(
-    disagree.events.some((e) => e.type === 'warning'),
-    'disagreement should log a warning event',
-  );
-
-  // Agreement path.
-  let agreeState = rendezvous.state;
-  let rep = reportMatchResult(agreeState, matchId, homeId, [1, 0], 1200);
-  agreeState = rep.state;
-  rep = reportMatchResult(agreeState, matchId, awayId, [1, 0], 1200);
-  assert(rep.ok);
-  assert(!rep.events.some((e) => e.type === 'warning'), 'matching scores do not warn');
-  assertEqual(getMatch(rep.state, matchId).score, [1, 0]);
+  assertEqual(settled.loserId, awayId);
+  // Host-owned result cannot be submitted by a player request anymore.
+  assertEqual(completeTournamentMatch(completed.state, matchId, [0, 0], 1300).error, 'not-live');
 });
 
 test('knockout ties go to a seeded coin-flip penalty shootout', () => {
@@ -756,7 +771,7 @@ test('knockout ties go to a seeded coin-flip penalty shootout', () => {
   const ready = markMatchReady(state, matchId, humanId, 1000);
   state = ready.state;
   assertEqual(getMatch(state, matchId).status, 'live');
-  const tied = reportMatchResult(state, matchId, humanId, [2, 2], 1100);
+  const tied = completeTournamentMatch(state, matchId, [2, 2], 1100);
   assert(tied.ok);
   const settled = getMatch(tied.state, matchId);
   assertEqual(settled.status, 'done');
@@ -794,7 +809,6 @@ test('disconnect during human vs human keeps score for the remaining player via 
   const awayId = match.awayId;
   state = markMatchReady(state, matchId, homeId, 1000).state;
   state = markMatchReady(state, matchId, awayId, 1000).state;
-  state = setMatchRendezvous(state, matchId, homeId, 'ABCDE', 'classic', 1000).state;
   assertEqual(getMatch(state, matchId).status, 'live');
 
   const disconnected = handleTournamentDisconnect(state, awayId, 2000);
@@ -805,43 +819,48 @@ test('disconnect during human vs human keeps score for the remaining player via 
   assertEqual(awayPlayer.awayUntil, 2000 + T.reconnectWindowMs);
   assert(T.botDifficulties.includes(awayPlayer.botDifficulty), 'away bot difficulty chosen');
   const taken = getMatch(disconnected.state, matchId);
-  assertEqual(taken.status, 'live', 'match continues with a bot for the away side');
+  assertEqual(taken.status, 'live', 'match continues with a bot for the away side at the same score');
   assert(taken.botControlledIds.includes(awayId), 'away player marked bot-controlled');
   assert(
     disconnected.events.some(
       (event) =>
-        event.type === 'takeover-match' &&
+        event.type === 'replace-with-bot' &&
         event.matchId === matchId &&
-        event.playerId === awayId &&
-        event.remainingPlayerId === homeId,
+        event.playerId === awayId,
     ),
-    'remaining player should be told to continue with a bot opponent',
+    'host simulation is told to replace the away side with a bot',
   );
-  // Remaining player alone can now report the result.
-  const reported = reportMatchResult(disconnected.state, matchId, homeId, [4, 1], 2100);
-  assert(reported.ok, `remaining report failed: ${reported.error || ''}`);
-  const settled = getMatch(reported.state, matchId);
+  // The central host eventually completes the match at the current state.
+  const completed = completeTournamentMatch(disconnected.state, matchId, [4, 1], 2100);
+  assert(completed.ok, `complete failed: ${completed.error || ''}`);
+  const settled = getMatch(completed.state, matchId);
   assertEqual(settled.status, 'done');
   assertEqual(settled.score, [4, 1]);
   assertEqual(settled.winnerId, homeId);
 });
 
-test('a stored report settles the match when the opponent disconnects before reporting', () => {
+test('reconnect during a bot-taken live match signals handback pending', () => {
   let state = startedRoom(4, { seed: 11 });
   const matchId = state.rounds[0].matchIds[1];
   const match = getMatch(state, matchId);
   state = markMatchReady(state, matchId, match.homeId, 1000).state;
   state = markMatchReady(state, matchId, match.awayId, 1000).state;
-  state = setMatchRendezvous(state, matchId, match.homeId, 'ABCDE', 'classic', 1000).state;
-  const first = reportMatchResult(state, matchId, match.homeId, [2, 0], 1100);
-  state = first.state;
   assertEqual(getMatch(state, matchId).status, 'live');
-  const disconnected = handleTournamentDisconnect(state, match.awayId, 2000);
-  assert(disconnected.ok);
-  const settled = getMatch(disconnected.state, matchId);
-  assertEqual(settled.status, 'done');
-  assertEqual(settled.score, [2, 0]);
-  assertEqual(settled.winnerId, match.homeId);
+  const disc = handleTournamentDisconnect(state, match.awayId, 2000);
+  assert(disc.ok);
+  assertEqual(disc.events[0].type, 'replace-with-bot');
+  const back = reconnectTournamentPlayer(disc.state, match.awayId, 5000);
+  assert(back.ok);
+  assert(
+    back.events.some(
+      (event) => event.type === 'handback-pending' && event.matchId === matchId,
+    ),
+    'live bot-controlled match queues control handback at next dead ball',
+  );
+  assert(getMatch(back.state, matchId).botControlledIds.includes(match.awayId));
+  const cleared = clearMatchBotControl(back.state, matchId, match.awayId);
+  assert(cleared.ok);
+  assert(!getMatch(cleared.state, matchId).botControlledIds.includes(match.awayId));
 });
 
 test('disconnect in a waiting match turns it into the remaining human vs bot', () => {
@@ -858,31 +877,38 @@ test('disconnect in a waiting match turns it into the remaining human vs bot', (
   assertEqual(updated.status, 'live');
   assert(
     ready.events.some(
-      (event) => event.type === 'start-bot-match' && event.playerId === match.homeId,
+      (event) => event.type === 'start-match' && event.matchId === matchId,
     ),
-    'remaining human gets a bot match',
+    'remaining human match starts in the central host with a bot opponent',
   );
 });
 
-test('disconnect in a human vs bot match preserves the live score and finishes with bots', () => {
+test('disconnect in a live human vs bot match hands the side to a bot at the current score', () => {
   let state = startedRoom(2, { seed: 5 });
   const matchId = state.rounds[0].matchIds[0];
   let match = getMatch(state, matchId);
   const humanId = [match.homeId, match.awayId].find((id) => id.startsWith('h'));
   state = markMatchReady(state, matchId, humanId, 1000).state;
   assertEqual(getMatch(state, matchId).status, 'live');
-  state = recordTournamentLiveScore(state, matchId, humanId, [2, 1]).state;
-  assertEqual(getMatch(state, matchId).liveScore, [2, 1]);
   const disconnected = handleTournamentDisconnect(state, humanId, 2000);
   assert(disconnected.ok);
-  const settled = getMatch(disconnected.state, matchId);
-  assertEqual(settled.status, 'done', 'host finishes an abandoned bot match');
-  assert(settled.score[0] >= 2 && settled.score[1] >= 1, 'current live score is kept');
-  assert(settled.winnerId, 'bot remainder always produces a winner');
+  const taken = getMatch(disconnected.state, matchId);
+  assertEqual(taken.status, 'live', 'host simulation keeps playing with bot control');
+  assert(taken.botControlledIds.includes(humanId));
+  assert(
+    disconnected.events.some(
+      (event) =>
+        event.type === 'replace-with-bot' &&
+        event.matchId === matchId &&
+        event.playerId === humanId,
+    ),
+    'host simulation replaces the human with a bot on the current game state',
+  );
   const awayPlayer = disconnected.state.players.find((player) => player.id === humanId);
   assertEqual(awayPlayer.away, true);
-  // Score updates only accepted from active participants of live matches.
-  assertEqual(recordTournamentLiveScore(state, matchId, 'ghost', [1, 1]).error, 'not-player');
+  const finished = completeTournamentMatch(disconnected.state, matchId, [3, 2], 3000);
+  assert(finished.ok);
+  assertEqual(getMatch(finished.state, matchId).status, 'done');
 });
 
 test('between-match disconnect keeps the player away; reconnect window and expiry work', () => {
@@ -928,7 +954,6 @@ test('reconnected player is active again for newly started matches after a live 
   const match = getMatch(state, matchId);
   state = markMatchReady(state, matchId, match.homeId, 1000).state;
   state = markMatchReady(state, matchId, match.awayId, 1000).state;
-  state = setMatchRendezvous(state, matchId, match.homeId, 'ABCDE', 'classic', 1000).state;
   const disc = handleTournamentDisconnect(state, match.awayId, 2000);
   state = disc.state;
   const resumed = reconnectTournamentPlayer(state, match.awayId, 5000);

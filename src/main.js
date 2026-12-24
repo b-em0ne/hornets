@@ -26,23 +26,24 @@ import {
   simulateRest,
   simulateRoundRest,
 } from './league.js';
+import { createBackgroundTimer, createFixedStepper } from './host-loop.js';
 import { createLoop } from './loop.js';
 import { DEFAULT_MAP_ID, MOBILE_MAPS } from './maps.js';
 import { createOnline, isValidCode, normalizeCode } from './online.js';
 import { createRenderer } from './render.js';
 import { createTouchInput } from './touch.js';
+import { createTournamentHost } from './tournament-host.js';
 import { createTournamentNet } from './tournament-net.js';
 import {
   TOURNAMENT_PHASES,
   advanceTournament,
+  clearMatchBotControl,
+  completeTournamentMatch,
   expireTournamentDisconnects,
   getTournamentPlayer,
   handleTournamentDisconnect,
   markMatchReady,
-  recordTournamentLiveScore,
-  reportMatchResult,
   resolveTournamentMapEntry,
-  setMatchRendezvous,
   startTournament,
 } from './tournament.js';
 import { createUI } from './ui.js';
@@ -199,9 +200,22 @@ let onlineScreen = null;
 let onlineCode = null;
 let onlinePing = null;
 let tournamentNet = null;
-let tournamentOnline = null;
+let tournamentHostSim = null;
+let tournamentHostStepper = null;
+let tournamentHostLoop = null;
+let tournamentHostPaused = false;
+let tournamentHostWarning = false;
+let tournamentHostHiddenSince = 0;
+let tournamentHostWarningTimer = 0;
+let tournamentWakeLock = null;
+let tournamentLiveMatches = [];
+let tournamentHostLiveKey = '';
+let tournamentPings = {};
+let tournamentLocalPing = null;
+let tournamentPausedByHost = false;
+let tournamentF3Visible = false;
+const tournamentRecentSnapshots = new Map();
 let tournamentMatch = null;
-let tournamentPendingMatch = null;
 let tournamentView = null;
 let tournamentState = null;
 let tournamentLocalId = null;
@@ -215,11 +229,6 @@ let tournamentResultMatchId = null;
 let tournamentLastRoundKey = '';
 let tournamentTickAt = 0;
 let fallbackTournamentToken = null;
-let tournamentRemoteInput = { ...IDLE_INPUT };
-let tournamentRemoteJumpLatch = false;
-let tournamentRemoteKickLatch = false;
-let tournamentRemoteFireLatch = false;
-let tournamentLastSnapshotSeq = -1;
 let lastTournamentMapId = null;
 let guestInMatch = false;
 let hostSnapshotSeq = 0;
@@ -289,7 +298,7 @@ const ui = createUI({
   onConfirmMap: confirmMap,
   onLeagueAction: handleLeagueAction,
   onToggleSound: toggleSound,
-  onTournamentCreate: () => openHeads('tournament-create'),
+  onTournamentCreate: openTournamentCreateChoice,
   onTournamentJoin: () => openHeads('tournament-join'),
   onTournamentAction: handleTournamentAction,
   heads,
@@ -306,16 +315,6 @@ online = createOnline({
   onRemoteInput: handleRemoteInput,
   onPing: handlePing,
   onRemoteRematch: handleRemoteRematch,
-});
-tournamentOnline = createOnline({
-  onRoomCode: handleTournamentOnlineRoomCode,
-  onReady: handleTournamentOnlineReady,
-  onError: handleTournamentOnlineError,
-  onDisconnected: handleTournamentOnlineDisconnected,
-  onSnapshot: handleTournamentOnlineSnapshot,
-  onRemoteInput: handleTournamentRemoteInput,
-  onPing: () => {},
-  onRemoteRematch: () => {},
 });
 
 function myHeadId() {
@@ -406,9 +405,42 @@ function setTournamentView(view) {
   sync();
 }
 
+function stopTournamentHostRuntime() {
+  if (tournamentHostLoop) {
+    try {
+      tournamentHostLoop.stop();
+    } catch {
+      // already stopped
+    }
+    tournamentHostLoop = null;
+  }
+  tournamentHostStepper = null;
+  if (tournamentHostSim) {
+    try {
+      tournamentHostSim.clear();
+    } catch {
+      // already cleared
+    }
+    tournamentHostSim = null;
+  }
+  if (tournamentHostWarningTimer) clearTimeout(tournamentHostWarningTimer);
+  tournamentHostWarningTimer = 0;
+  tournamentHostPaused = false;
+  tournamentHostWarning = false;
+  tournamentHostHiddenSince = 0;
+  tournamentPausedByHost = false;
+  tournamentLiveMatches = [];
+  tournamentHostLiveKey = '';
+  tournamentPings = {};
+  tournamentLocalPing = null;
+  tournamentRecentSnapshots.clear();
+  releaseTournamentWakeLock();
+}
+
 function resetTournamentState() {
   if (tournamentCopyTimer) clearTimeout(tournamentCopyTimer);
   tournamentCopyTimer = 0;
+  stopTournamentHostRuntime();
   const net = tournamentNet;
   tournamentNet = null;
   if (net) {
@@ -418,15 +450,7 @@ function resetTournamentState() {
       // Already closed.
     }
   }
-  if (tournamentOnline) {
-    try {
-      tournamentOnline.close();
-    } catch {
-      // Already closed.
-    }
-  }
   tournamentMatch = null;
-  tournamentPendingMatch = null;
   tournamentView = null;
   tournamentState = null;
   tournamentLocalId = null;
@@ -438,8 +462,23 @@ function resetTournamentState() {
   tournamentResultMatchId = null;
   tournamentLastRoundKey = '';
   tournamentTickAt = 0;
-  tournamentLastSnapshotSeq = -1;
   ui.setTournament(null);
+  ui.setTournamentBanner('');
+  ui.setTournamentF3(null);
+}
+
+function bracketView(extra = {}) {
+  return {
+    kind: 'bracket',
+    state: tournamentState,
+    localId: tournamentLocalId,
+    notice: tournamentNotice,
+    hostView: Boolean(tournamentNet?.isHost()),
+    liveMatches: tournamentLiveMatches,
+    pings: tournamentPings,
+    paused: tournamentHostPaused,
+    ...extra,
+  };
 }
 
 function refreshTournamentView() {
@@ -452,20 +491,11 @@ function refreshTournamentView() {
       localId: tournamentLocalId,
       copied: tournamentCopied,
       notice: tournamentNotice,
+      hostView: Boolean(tournamentNet?.isHost()),
     });
     return;
   }
   if (tournamentState.phase === TOURNAMENT_PHASES.ROUND) {
-    if (tournamentPendingMatch) {
-      setTournamentView({
-        kind: 'intro',
-        state: tournamentState,
-        localId: tournamentLocalId,
-        matchId: tournamentPendingMatch.matchId,
-        preparing: true,
-      });
-      return;
-    }
     if (tournamentResultMatchId) {
       const resultMatch = tournamentState.matches?.find(
         (match) => match.id === tournamentResultMatchId,
@@ -483,7 +513,7 @@ function refreshTournamentView() {
         kind: 'waiting',
         eyebrow: 'Turnuva',
         title: 'Sonuç Bekleniyor...',
-        message: 'Maç sonucu turnuva sunucusuna iletildi. Rakibin sonucu doğrulanıyor...',
+        message: 'Ev sahibi maç sonucunu kaydediyor...',
       });
       return;
     }
@@ -491,7 +521,7 @@ function refreshTournamentView() {
       const openMatch = tournamentState.matches?.find((match) => match.id === tournamentOpenMatchId);
       const isParticipant =
         openMatch && (openMatch.homeId === tournamentLocalId || openMatch.awayId === tournamentLocalId);
-      if (openMatch && openMatch.status !== 'done' && isParticipant) {
+      if (openMatch && openMatch.status === 'waiting' && isParticipant) {
         setTournamentView({
           kind: 'intro',
           state: tournamentState,
@@ -502,12 +532,7 @@ function refreshTournamentView() {
       }
       tournamentOpenMatchId = null;
     }
-    setTournamentView({
-      kind: 'bracket',
-      state: tournamentState,
-      localId: tournamentLocalId,
-      notice: tournamentNotice,
-    });
+    setTournamentView(bracketView());
     return;
   }
   if (tournamentState.phase === TOURNAMENT_PHASES.COMPLETE) {
@@ -584,17 +609,14 @@ function ensureTournamentNet() {
         });
       },
       onClosed(message, reason) {
+        stopTournamentHostRuntime();
         tournamentState = null;
         tournamentLocalId = null;
         tournamentMatch = null;
-        tournamentPendingMatch = null;
         bot = null;
         prev = null;
-        try {
-          tournamentOnline?.close();
-        } catch {
-          // already closed
-        }
+        ui.setTournamentBanner('');
+        ui.setTournamentF3(null);
         setTournamentView({
           kind: 'message',
           eyebrow: 'Turnuva',
@@ -616,35 +638,68 @@ function ensureTournamentNet() {
       onHostMessage(data) {
         handleTournamentHostMessage(data);
       },
+      onFastMessage(playerId, data) {
+        handleTournamentHostFastMessage(playerId, data);
+      },
+      onHostFastMessage(data) {
+        handleTournamentClientFastMessage(data);
+      },
+      onPlayerPing(playerId, ping) {
+        handleTournamentPlayerPing(playerId, ping);
+      },
+      onPing(ping) {
+        handleTournamentLocalPing(ping);
+      },
       onPlayerDisconnect(playerId) {
         handleHostPlayerDisconnect(playerId);
+      },
+      onPlayerReconnected(playerId, events) {
+        handleHostPlayerReconnected(playerId, events);
       },
     },
   });
   return tournamentNet;
 }
 
-function startTournamentCreateConnection(head) {
-  tournamentPending = { kind: 'create', head };
+function startTournamentCreateConnection(head, dedicatedHost = false) {
+  tournamentPending = { kind: 'create', head: head || null, dedicatedHost: Boolean(dedicatedHost) };
   const net = ensureTournamentNet();
   setTournamentView({
     kind: 'connecting',
-    title: 'Turnuva Kur',
-    message: 'Turnuva odası oluşturuluyor...',
+    title: dedicatedHost ? 'Sadece Ev Sahibi' : 'Turnuva Kur',
+    message: dedicatedHost
+      ? 'Dedicated host odası oluşturuluyor...'
+      : 'Turnuva odası oluşturuluyor...',
     retryable: true,
     cancelLabel: 'İptal',
   });
   net.hostRoom({
     token: getTournamentToken(),
-    head,
-    name: tournamentHeadName(head),
+    head: head || DEFAULT_HEAD_ID,
+    name: head ? tournamentHeadName(head) : '',
+    dedicatedHost: Boolean(dedicatedHost),
     matchSeconds: CONFIG.tournament.tournamentMatchSeconds,
   });
 }
 
 function openTournamentCreateFromHead(head) {
   resetTournamentState();
-  startTournamentCreateConnection(head);
+  startTournamentCreateConnection(head, false);
+}
+
+function openTournamentCreateChoice() {
+  if (curr.phase !== 'menu' && curr.phase !== 'gameover') return;
+  resetTournamentState();
+  releaseInputs();
+  setTournamentView({
+    kind: 'host-choice',
+    phoneDefault: device === 'mobile',
+  });
+}
+
+function openTournamentHostOnly() {
+  resetTournamentState();
+  startTournamentCreateConnection(null, true);
 }
 
 function openTournamentJoinForm(head) {
@@ -750,12 +805,33 @@ function handleTournamentAction(action, arg = null, input = '') {
     case 'leave':
       exitTournamentToMenu();
       break;
+    case 'host-choice-play':
+      tournamentView = null;
+      ui.setTournament(null);
+      openHeads('tournament-create');
+      break;
+    case 'host-choice-only':
+      openTournamentHostOnly();
+      break;
+    case 'host-choice-back':
+      exitTournamentToMenu();
+      break;
+    case 'toggle-pause': {
+      if (!tournamentNet?.isHost() || !tournamentState) break;
+      if (tournamentState.phase !== TOURNAMENT_PHASES.ROUND) break;
+      tournamentHostPaused = !tournamentHostPaused;
+      tournamentHostSim?.setPaused(tournamentHostPaused);
+      tournamentNet.sendToAllJoined({ t: 'host-paused', paused: tournamentHostPaused });
+      updateTournamentBanner();
+      refreshTournamentView();
+      break;
+    }
     case 'retry': {
       const pending = tournamentPending;
       if (!pending) {
         exitTournamentToMenu();
       } else if (pending.kind === 'create') {
-        startTournamentCreateConnection(pending.head);
+        startTournamentCreateConnection(pending.head, Boolean(pending.dedicatedHost));
       } else if (pending.kind === 'join') {
         startTournamentJoin(pending.code, pending.head);
       } else {
@@ -863,6 +939,7 @@ function tournamentSeed() {
 function tournamentGameState({
   mode,
   heads: gameHeads,
+  teamNames,
   map,
   botDifficulty,
   seed,
@@ -874,6 +951,7 @@ function tournamentGameState({
     mode,
     botDifficulty: botDifficulty || null,
     heads: gameHeads,
+    teamNames: teamNames || null,
     map: map.id,
     mapName: map.name,
     background: map.background || null,
@@ -889,14 +967,321 @@ function tournamentGameState({
   });
 }
 
+// ------------------------------------------------------- host central runtime
+const HOST_BACKGROUND_MESSAGE = 'Host window is in the background, the game may lag.';
+
+async function requestTournamentWakeLock() {
+  if (!tournamentNet?.isHost()) return;
+  if (typeof navigator === 'undefined' || !navigator.wakeLock) return;
+  if (tournamentWakeLock || document.hidden) return;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    tournamentWakeLock = sentinel;
+    sentinel.addEventListener?.('release', () => {
+      if (tournamentWakeLock === sentinel) tournamentWakeLock = null;
+    });
+  } catch {
+    tournamentWakeLock = null;
+  }
+}
+
+function releaseTournamentWakeLock() {
+  if (!tournamentWakeLock) return;
+  try {
+    tournamentWakeLock.release();
+  } catch {
+    // already released
+  }
+  tournamentWakeLock = null;
+}
+
+function ensureTournamentHostRuntime() {
+  if (!tournamentNet?.isHost()) return;
+  if (!tournamentHostSim) {
+    tournamentHostSim = createTournamentHost({
+      maps: tournamentMapPool(),
+      localPlayerId: tournamentLocalId,
+      random: Math.random,
+      maxParallel: CONFIG.tournament.maxParallelMatches,
+      snapshotHz: CONFIG.tournament.matchSnapshotHz,
+      hostViewHz: CONFIG.tournament.hostViewHz,
+      sendSnapshot(playerId, data) {
+        tournamentNet?.sendFastToPlayer(playerId, data);
+      },
+      onMatchStart: handleHostSimMatchStart,
+      onMatchGoal: handleHostSimGoal,
+      onMatchFinished: handleHostSimFinished,
+      onHandback: handleHostSimHandback,
+      onLiveUpdate: handleHostSimLiveUpdate,
+    });
+    if (tournamentState) tournamentHostSim.setState(tournamentState);
+  }
+  if (!tournamentHostLoop) {
+    tournamentHostStepper = createFixedStepper({
+      hz: CONFIG.tournament.hostLoopHz,
+      maxCatchUpTicks: CONFIG.tournament.hostCatchUpMaxTicks,
+      onTick: hostSimulationTick,
+    });
+    tournamentHostLoop = createBackgroundTimer(
+      () => tournamentHostStepper?.tick(),
+      CONFIG.tournament.hostClockIntervalMs,
+    );
+    requestTournamentWakeLock();
+  }
+}
+
+function sendHostMatchStart(playerId, event) {
+  tournamentNet?.sendToPlayer(playerId, {
+    t: 'match-start',
+    mode: 'client',
+    matchId: event.matchId,
+    mapId: event.mapId,
+    matchSeconds: event.matchSeconds,
+    homeId: event.homeId,
+    awayId: event.awayId,
+  });
+}
+
+function handleHostSimMatchStart(event) {
+  for (const playerId of event.activeHumanIds || []) {
+    if (playerId === tournamentLocalId) continue;
+    sendHostMatchStart(playerId, event);
+  }
+  if ((event.activeHumanIds || []).includes(tournamentLocalId)) {
+    const runtime = tournamentHostSim?.getRuntime(event.matchId);
+    if (runtime?.game) {
+      prev = runtime.game;
+      curr = runtime.game;
+    }
+    tournamentOpenMatchId = null;
+    tournamentResultMatchId = null;
+    tournamentView = null;
+    bot = null;
+    tournamentMatch = {
+      mode: 'host',
+      matchId: event.matchId,
+      mapId: event.mapId,
+      homeId: event.homeId,
+      awayId: event.awayId,
+    };
+    ui.setTournament(null);
+    sync();
+  }
+  refreshTournamentView();
+}
+
+function handleHostSimGoal(event) {
+  const match = tournamentState?.matches?.find((item) => item.id === event.matchId);
+  if (!match) return;
+  for (const playerId of [match.homeId, match.awayId]) {
+    if (!playerId || playerId === tournamentLocalId) continue;
+    const player = tournamentPlayerById(playerId);
+    if (!player || player.isBot) continue;
+    tournamentNet?.sendToPlayer(playerId, {
+      t: 'match-event',
+      kind: 'goal',
+      matchId: event.matchId,
+      score: event.score,
+      scorer: event.scorer,
+      timeLeft: event.timeLeft,
+    });
+  }
+}
+
+function handleHostSimHandback(event) {
+  const cleared = clearMatchBotControl(tournamentState, event.matchId, event.playerId);
+  if (cleared.ok && cleared.state !== tournamentState) {
+    hostCommitTournamentResult({ ok: true, state: cleared.state, events: [] });
+  }
+  sendHostMatchStart(event.playerId, event);
+}
+
+function handleHostSimLiveUpdate(list) {
+  const key = JSON.stringify(list);
+  if (key === tournamentHostLiveKey) return;
+  tournamentHostLiveKey = key;
+  tournamentLiveMatches = Array.isArray(list) ? list : [];
+  tournamentNet?.sendToAllJoined({ t: 'live', matches: tournamentLiveMatches });
+  if (!tournamentMatch) refreshTournamentView();
+}
+
+function handleHostSimFinished(event) {
+  const participants = event.humanIds || [];
+  const hostLocal = participants.includes(tournamentLocalId);
+  if (tournamentMatch?.matchId === event.matchId) {
+    tournamentMatch = null;
+    bot = null;
+    prev = null;
+  }
+  if (hostLocal) tournamentResultMatchId = event.matchId;
+  const result = completeTournamentMatch(
+    tournamentState,
+    event.matchId,
+    event.score,
+    Date.now(),
+  );
+  if (result.ok) {
+    hostCommitTournamentResult(result);
+  } else {
+    console.warn(`[hornets] tournament match result rejected: ${result.error}`);
+  }
+  for (const playerId of participants) {
+    if (playerId === tournamentLocalId) continue;
+    tournamentNet?.sendToPlayer(playerId, {
+      t: 'match-end',
+      matchId: event.matchId,
+      score: event.score,
+    });
+  }
+  refreshTournamentView();
+  sync();
+}
+
+function hostSimulationTick() {
+  checkHostHiddenWarning();
+  if (!tournamentNet?.isHost()) return;
+  const now = Date.now();
+  if (tournamentState?.phase === TOURNAMENT_PHASES.ROUND && now >= tournamentTickAt) {
+    tournamentTickAt = now + 250;
+    hostTickTournament(now);
+  }
+  if (!tournamentHostSim || !tournamentState || tournamentState.phase !== TOURNAMENT_PHASES.ROUND) {
+    return;
+  }
+  tournamentHostSim.setState(tournamentState);
+  const local = tournamentPlayerById(tournamentLocalId);
+  if (local && !local.isBot && !tournamentState.settings?.dedicatedHost) {
+    const inputs = readInputs();
+    tournamentHostSim.setLocalInput(tournamentLocalId, inputs[0]);
+  }
+  if (tournamentHostPaused) return;
+  tournamentHostSim.tick();
+  const localRun = tournamentHostSim.getLocalRuntime(tournamentLocalId);
+  if (localRun && tournamentMatch?.matchId === localRun.matchId) {
+    const before = curr;
+    prev = before;
+    curr = localRun.game;
+    playSounds(before, curr);
+  }
+}
+
+function checkHostHiddenWarning() {
+  if (!tournamentNet?.isHost() || !tournamentState) return;
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  if (hidden) {
+    if (!tournamentHostHiddenSince) tournamentHostHiddenSince = Date.now();
+    if (
+      !tournamentHostWarning &&
+      Date.now() - tournamentHostHiddenSince >=
+        CONFIG.tournament.hostHiddenWarningSeconds * 1000
+    ) {
+      tournamentHostWarning = true;
+      tournamentNet?.sendToAllJoined({
+        t: 'host-warning',
+        warning: true,
+        message: HOST_BACKGROUND_MESSAGE,
+      });
+      updateTournamentBanner();
+    }
+  } else if (tournamentHostWarning) {
+    clearHostHiddenWarning();
+  }
+}
+
+function clearHostHiddenWarning() {
+  tournamentHostHiddenSince = 0;
+  if (!tournamentHostWarning) return;
+  tournamentHostWarning = false;
+  tournamentNet?.sendToAllJoined({ t: 'host-warning', warning: false });
+  updateTournamentBanner();
+}
+
+function updateTournamentBanner() {
+  if (!tournamentNet) {
+    ui.setTournamentBanner('');
+    return;
+  }
+  let message = '';
+  if (tournamentHostWarning) message = HOST_BACKGROUND_MESSAGE;
+  else if (tournamentHostPaused || tournamentPausedByHost) {
+    message = 'Ev sahibi maçları duraklattı.';
+  } else {
+    const ping = tournamentNet.isHost() ? 0 : tournamentLocalPing;
+    if (ping != null && ping > CONFIG.tournament.weakPingMs) {
+      message = `Zayıf bağlantı: ${ping} ms`;
+    }
+  }
+  ui.setTournamentBanner(message);
+  updateTournamentF3();
+}
+
+function updateTournamentF3() {
+  if (!tournamentF3Visible || !tournamentNet) {
+    ui.setTournamentF3(null);
+    return;
+  }
+  const host = tournamentNet.isHost();
+  const ping = host ? 0 : tournamentLocalPing;
+  ui.setTournamentF3({
+    visible: true,
+    host,
+    ping,
+    weak: !host && ping != null && ping > CONFIG.tournament.weakPingMs,
+    weakLimit: CONFIG.tournament.weakPingMs,
+  });
+}
+
+function handleTournamentLocalPing(ping) {
+  tournamentLocalPing = Math.max(0, Math.round(Number(ping) || 0));
+  updateTournamentF3();
+  updateTournamentBanner();
+}
+
+function handleTournamentPlayerPing(playerId, ping) {
+  tournamentPings = { ...tournamentPings, [playerId]: Math.max(0, Math.round(Number(ping) || 0)) };
+  if (!tournamentMatch) refreshTournamentView();
+}
+
+function handleTournamentHostFastMessage(playerId, data) {
+  if (!data || data.t !== 'input' || !tournamentHostSim || !tournamentState) return;
+  if (tournamentState.phase !== TOURNAMENT_PHASES.ROUND) return;
+  tournamentHostSim.setInput(data.matchId, playerId, data.input, data.seq);
+}
+
+function handleTournamentClientFastMessage(data) {
+  if (!data || data.t !== 'snap') return;
+  tournamentRecentSnapshots.set(data.matchId, data);
+  if (tournamentRecentSnapshots.size > 8) {
+    const oldest = tournamentRecentSnapshots.keys().next().value;
+    tournamentRecentSnapshots.delete(oldest);
+  }
+  if (tournamentMatch?.mode === 'client' && tournamentMatch.matchId === data.matchId) {
+    applyTournamentClientSnapshot(data);
+  }
+}
+
 function handleTournamentStateUpdate(state, localId) {
   if (!state || !localId) return;
   tournamentState = state;
   tournamentLocalId = localId;
   if (state.phase !== TOURNAMENT_PHASES.LOBBY) tournamentPending = null;
+  if (tournamentNet?.isHost()) {
+    ensureTournamentHostRuntime();
+    tournamentHostSim?.setState(state);
+  }
   if (state.phase === TOURNAMENT_PHASES.ROUND) {
     const key = `${state.roundIndex}:${state.rounds?.length || 0}:${state.matches?.length || 0}`;
     tournamentLastRoundKey = key;
+    if (tournamentMatch?.matchId) {
+      const match = state.matches?.find((item) => item.id === tournamentMatch.matchId);
+      if (match && match.status === 'done') {
+        tournamentResultMatchId = match.id;
+        tournamentOpenMatchId = null;
+        tournamentMatch = null;
+        bot = null;
+        prev = null;
+      }
+    }
   }
   refreshTournamentView();
 }
@@ -908,52 +1293,17 @@ function processTournamentEvents(events = []) {
       console.warn(`[hornets] ${event.message}`);
       continue;
     }
-    if (event.type === 'start-bot-match') {
-      const message = { t: 'match-start', mode: 'bot', matchId: event.matchId };
-      if (event.playerId === tournamentLocalId) handleTournamentHostMessage(message);
-      else tournamentNet?.sendToPlayer(event.playerId, message);
+    if (event.type === 'start-match') {
+      ensureTournamentHostRuntime();
+      tournamentHostSim?.scheduleMatch(tournamentState, event.matchId);
       continue;
     }
-    if (event.type === 'ask-match-host') {
-      const match = tournamentState?.matches?.find((item) => item.id === event.matchId);
-      const message = {
-        t: 'match-start',
-        mode: 'h2h-host',
-        matchId: event.matchId,
-        homeId: match?.homeId,
-        awayId: match?.awayId,
-      };
-      if (event.playerId === tournamentLocalId) handleTournamentHostMessage(message);
-      else tournamentNet?.sendToPlayer(event.playerId, message);
+    if (event.type === 'replace-with-bot') {
+      tournamentHostSim?.replaceWithBot(event.matchId, event.playerId, event.botDifficulty);
       continue;
     }
-    if (event.type === 'join-match') {
-      const match = tournamentState?.matches?.find((item) => item.id === event.matchId);
-      const message = {
-        t: 'match-start',
-        mode: 'h2h-guest',
-        matchId: event.matchId,
-        code: event.code,
-        mapId: event.mapId,
-        homeId: match?.homeId,
-        awayId: match?.awayId,
-      };
-      if (event.playerId === tournamentLocalId) handleTournamentHostMessage(message);
-      else tournamentNet?.sendToPlayer(event.playerId, message);
-      continue;
-    }
-    if (event.type === 'takeover-match') {
-      const message = {
-        t: 'match-takeover',
-        matchId: event.matchId,
-        botPlayerId: event.playerId,
-        botDifficulty: event.botDifficulty || CONFIG.tournament.awayBotDifficulty,
-      };
-      if (event.remainingPlayerId === tournamentLocalId) {
-        handleTournamentHostMessage(message);
-      } else {
-        tournamentNet?.sendToPlayer(event.remainingPlayerId, message);
-      }
+    if (event.type === 'handback-pending') {
+      tournamentHostSim?.queueHandback(event.matchId, event.playerId);
     }
   }
 }
@@ -987,509 +1337,134 @@ function handleHostPlayerDisconnect(playerId) {
   hostCommitTournamentResult(result);
 }
 
+function handleHostPlayerReconnected(playerId, events = []) {
+  if (!tournamentNet?.isHost()) return;
+  processTournamentEvents(events);
+}
+
 function handleTournamentClientMessage(playerId, data) {
   if (!tournamentNet?.isHost() || !tournamentState || !data || typeof data !== 'object') return;
   if (data.t === 'match-ready') {
     const result = markMatchReady(tournamentState, data.matchId, playerId, Date.now());
-    hostCommitTournamentResult(result);
-    return;
-  }
-  if (data.t === 'match-created') {
-    const result = setMatchRendezvous(
-      tournamentState,
-      data.matchId,
-      playerId,
-      data.code,
-      data.mapId ?? null,
-      Date.now(),
-    );
-    hostCommitTournamentResult(result);
-    return;
-  }
-  if (data.t === 'match-score') {
-    const result = recordTournamentLiveScore(
-      tournamentState,
-      data.matchId,
-      playerId,
-      data.score,
-    );
-    if (result.ok && result.state !== tournamentState) hostCommitTournamentResult(result);
-    return;
-  }
-  if (data.t === 'match-result') {
-    const result = reportMatchResult(
-      tournamentState,
-      data.matchId,
-      playerId,
-      data.score,
-      Date.now(),
-    );
     hostCommitTournamentResult(result);
   }
 }
 
 function handleTournamentHostMessage(data) {
   if (!data || typeof data !== 'object') return;
-  if (data.t === 'match-start') {
-    handleTournamentMatchStart(data);
-    return;
-  }
-  if (data.t === 'match-takeover') {
-    handleTournamentLocalTakeover(data);
-    return;
-  }
-  if (data.t === 'notice') {
-    tournamentNotice = data.message || '';
-    refreshTournamentView();
-  }
-}
-
-function handleTournamentMatchStart(message) {
-  if (!tournamentState) return;
-  if (tournamentMatch) return;
-  if (tournamentPendingMatch) {
-    if (tournamentPendingMatch.matchId !== message.matchId) return;
-    if (message.mode !== 'bot') return;
-    try {
-      tournamentOnline.close();
-    } catch {
-      // already closed
-    }
-    tournamentPendingMatch = null;
-  }
-  if (message.mode === 'bot') startTournamentBotMatch(message.matchId);
-  else if (message.mode === 'h2h-host') startTournamentHostOnlineMatch(message.matchId);
-  else if (message.mode === 'h2h-guest') {
-    startTournamentGuestOnlineMatch(message.matchId, message.code, message.mapId);
+  switch (data.t) {
+    case 'match-start':
+      startTournamentClientMatch(data);
+      break;
+    case 'match-end':
+      handleTournamentClientMatchEnd(data);
+      break;
+    case 'match-event':
+      // Reliable goal/event signal; snapshots carry the playable state.
+      break;
+    case 'live':
+      tournamentLiveMatches = Array.isArray(data.matches) ? data.matches : [];
+      if (!tournamentMatch) refreshTournamentView();
+      break;
+    case 'host-paused':
+      tournamentPausedByHost = Boolean(data.paused);
+      updateTournamentBanner();
+      refreshTournamentView();
+      break;
+    case 'host-warning':
+      tournamentHostWarning = Boolean(data.warning);
+      updateTournamentBanner();
+      break;
+    case 'notice':
+      tournamentNotice = data.message || '';
+      refreshTournamentView();
+      break;
+    default:
+      break;
   }
 }
 
-function tournamentBotDifficultyFor(player, fallback) {
-  if (player?.isBot) return player.difficulty || fallback;
-  if (player?.away || player?.botDifficulty) {
-    return player.botDifficulty || CONFIG.tournament.awayBotDifficulty;
-  }
-  return fallback || CONFIG.tournament.awayBotDifficulty;
-}
-
-function handleTournamentLocalTakeover(data) {
-  if (!data) return;
-  if (tournamentMatch && tournamentMatch.matchId === data.matchId) {
-    convertLocalMatchToBot(data.botPlayerId, data.botDifficulty);
-    return;
-  }
-  if (tournamentPendingMatch && tournamentPendingMatch.matchId === data.matchId) {
-    try {
-      tournamentOnline.close();
-    } catch {
-      // already closed
-    }
-    tournamentPendingMatch = null;
-    startTournamentBotMatch(data.matchId);
-  }
-}
-
-function convertLocalMatchToBot(botPlayerId, botDifficulty) {
-  const ctx = tournamentMatch;
-  if (!ctx || ctx.mode !== 'h2h') return false;
-  const humanIndex = ctx.role === 'host' ? 0 : 1;
-  const botIndex = 1 - humanIndex;
-  const expectedBotId = humanIndex === 0 ? ctx.awayId : ctx.homeId;
-  const opponentId = botPlayerId || expectedBotId;
-  const opponent = tournamentPlayerById(opponentId);
-  const difficulty =
-    botDifficulty ||
-    tournamentBotDifficultyFor(opponent, CONFIG.tournament.awayBotDifficulty);
-  ctx.mode = 'bot';
-  ctx.role = 'human';
-  ctx.humanIndex = humanIndex;
-  ctx.botIndex = botIndex;
-  ctx.botDifficulty = difficulty;
-  ctx.scoreOrientation = 'home-away';
-  ctx.takeover = true;
-  ctx.takeoverPlayerId = opponentId;
-  ctx.snapshotTicks = 0;
-  ctx.seq = 0;
-  ctx.guestSnaps = [];
-  ctx.lastSeq = -1;
-  ctx.lastReportedScore = null;
-  bot = createBot({
-    difficulty,
-    playerIndex: botIndex,
-    seed: tournamentSeed(),
-  });
-  prev = curr;
-  tournamentRemoteInput = { ...IDLE_INPUT };
-  tournamentRemoteJumpLatch = false;
-  tournamentRemoteKickLatch = false;
-  tournamentRemoteFireLatch = false;
-  try {
-    tournamentOnline.close();
-  } catch {
-    // already closed
-  }
-  return true;
-}
-
-function startTournamentMatchSession(context, initialState) {
-  tournamentPendingMatch = null;
-  tournamentOpenMatchId = null;
-  tournamentResultMatchId = null;
-  tournamentMatch = null;
-  pausedForPortrait = false;
-  prev = null;
-  curr = initialState;
-  bot = null;
-  const humanIndex = context.humanIndex ?? 0;
-  const botIndex = context.botIndex ?? 1 - humanIndex;
-  if (context.mode === 'bot') {
-    bot = createBot({
-      difficulty: context.botDifficulty,
-      playerIndex: botIndex,
-      seed: (context.seed ^ CONFIG.bot.seedSalt) >>> 0,
-    });
-  }
-  input.clear();
-  touch.clear();
-  tournamentRemoteInput = { ...IDLE_INPUT };
-  tournamentRemoteJumpLatch = false;
-  tournamentRemoteKickLatch = false;
-  tournamentRemoteFireLatch = false;
-  tournamentLastSnapshotSeq = -1;
-  tournamentMatch = {
-    ...context,
-    humanIndex,
-    botIndex,
-    guestSnaps: [],
-    lastSeq: -1,
-    snapshotTicks: 0,
-    seq: 0,
-    lastReportedScore: null,
-  };
-  tournamentView = null;
-  ui.setTournament(null);
-  sync();
-  updateOrientation();
-}
-
-function startTournamentBotMatch(matchId) {
-  const state = tournamentState;
-  const match = state?.matches?.find((item) => item.id === matchId);
-  if (!match || match.status === 'done') return;
-  const human = tournamentPlayerById(tournamentLocalId);
-  const humanIsHome = match.homeId === tournamentLocalId;
-  const opponentId = humanIsHome ? match.awayId : match.homeId;
-  const opponent = tournamentPlayerById(opponentId);
-  if (!human || (!opponent?.isBot && !opponent?.away)) return;
-  const mapId = chooseTournamentMapId();
-  const map = resolveTournamentMap(mapId);
-  const seed = tournamentSeed();
-  const botDifficulty = opponent.botDifficulty || opponent.difficulty || CONFIG.tournament.awayBotDifficulty;
-  const game = tournamentGameState({
-    mode: 'bot',
-    heads: [human.head, opponent.head],
-    map,
-    botDifficulty,
-    seed,
-    matchSeconds: state.settings.matchSeconds,
-  });
-  startTournamentMatchSession(
-    {
-      mode: 'bot',
-      role: 'human',
-      matchId,
-      humanId: tournamentLocalId,
-      humanIsHome,
-      homeId: match.homeId,
-      awayId: match.awayId,
-      opponentId,
-      mapId: map.id,
-      map,
-      seed,
-      botDifficulty,
-      humanIndex: 0,
-      botIndex: 1,
-      scoreOrientation: 'human-bot',
-    },
-    game,
-  );
-}
-
-function startTournamentHostOnlineMatch(matchId) {
-  const state = tournamentState;
-  const match = state?.matches?.find((item) => item.id === matchId);
-  if (!match || match.homeId !== tournamentLocalId) return;
-  const home = tournamentPlayerById(match.homeId);
-  if (!home) return;
-  const mapId = chooseTournamentMapId();
-  const map = resolveTournamentMap(mapId);
-  try {
-    tournamentOnline.close();
-  } catch {
-    // no previous online match
-  }
-  tournamentPendingMatch = {
-    mode: 'h2h',
-    role: 'host',
-    matchId,
-    humanId: tournamentLocalId,
-    homeId: match.homeId,
-    awayId: match.awayId,
-    opponentId: match.awayId,
-    mapId: map.id,
-    map,
-    ownHead: home.head,
-    code: null,
-    seed: tournamentSeed(),
-    matchSeconds: state.settings.matchSeconds,
-  };
-  tournamentOpenMatchId = matchId;
-  tournamentResultMatchId = null;
-  refreshTournamentView();
-  tournamentOnline.createRoom(home.head, state.settings.matchSeconds);
-}
-
-function startTournamentGuestOnlineMatch(matchId, code, mapId) {
-  const state = tournamentState;
-  const match = state?.matches?.find((item) => item.id === matchId);
-  if (!match || match.awayId !== tournamentLocalId) return;
-  const local = tournamentPlayerById(tournamentLocalId);
-  if (!local) return;
-  const map = resolveTournamentMap(mapId);
-  try {
-    tournamentOnline.close();
-  } catch {
-    // no previous online match
-  }
-  tournamentPendingMatch = {
-    mode: 'h2h',
-    role: 'guest',
-    matchId,
-    humanId: tournamentLocalId,
-    homeId: match.homeId,
-    awayId: match.awayId,
-    opponentId: match.homeId,
-    mapId: map.id,
-    map,
-    ownHead: local.head,
-    code,
-    seed: 0,
-    matchSeconds: state.settings.matchSeconds,
-  };
-  tournamentOpenMatchId = matchId;
-  tournamentResultMatchId = null;
-  refreshTournamentView();
-  tournamentOnline.joinRoom(code, local.head);
-}
-
-function handleTournamentOnlineRoomCode(code) {
-  const setup = tournamentPendingMatch;
-  if (!setup || setup.role !== 'host') return;
-  setup.code = code;
-  const data = { t: 'match-created', matchId: setup.matchId, code, mapId: setup.mapId };
-  if (tournamentNet?.isHost()) handleTournamentClientMessage(tournamentLocalId, data);
-  else tournamentNet?.sendRequest(data);
-}
-
-function handleTournamentOnlineReady(info) {
-  const setup = tournamentPendingMatch;
-  if (!setup || setup.mode !== 'h2h') return;
-  const state = tournamentState;
-  const match = state?.matches?.find((item) => item.id === setup.matchId);
-  const homePlayer = tournamentPlayerById(setup.homeId);
-  const awayPlayer = tournamentPlayerById(setup.awayId);
-  let homeHead;
-  let awayHead;
-  if (setup.role === 'host') {
-    homeHead = setup.ownHead;
-    awayHead = info?.head || awayPlayer?.head || DEFAULT_HEAD_ID;
-  } else {
-    homeHead = info?.head || homePlayer?.head || DEFAULT_HEAD_ID;
-    awayHead = setup.ownHead;
-  }
-  const map = resolveTournamentMap(setup.mapId);
+function startTournamentClientMatch(message) {
+  if (!tournamentState || !message?.matchId) return;
+  const match = tournamentState.matches?.find((item) => item.id === message.matchId);
+  const homeId = message.homeId || match?.homeId;
+  const awayId = message.awayId || match?.awayId;
+  const home = tournamentPlayerById(homeId);
+  const away = tournamentPlayerById(awayId);
+  const map = resolveTournamentMap(message.mapId || match?.mapId);
+  const matchSeconds = message.matchSeconds || tournamentState.settings.matchSeconds;
   const game = tournamentGameState({
     mode: 'online',
-    heads: [homeHead, awayHead],
+    heads: [home?.head || DEFAULT_HEAD_ID, away?.head || DEFAULT_HEAD_ID],
+    teamNames: [home?.name || 'Ev', away?.name || 'Deplasman'],
     map,
-    seed: setup.role === 'host' ? setup.seed || tournamentSeed() : 0,
-    matchSeconds: setup.matchSeconds || state.settings.matchSeconds,
+    seed: 0,
+    matchSeconds,
   });
-  startTournamentMatchSession({ ...setup, mapId: map.id, map, homeHead, awayHead }, game);
+  tournamentMatch = {
+    mode: 'client',
+    matchId: message.matchId,
+    mapId: map.id,
+    map,
+    homeId,
+    awayId,
+    inputSeq: 0,
+    guestSnaps: [],
+    lastSeq: -1,
+  };
+  tournamentOpenMatchId = null;
+  tournamentResultMatchId = null;
+  tournamentView = null;
+  bot = null;
+  prev = game;
+  curr = game;
+  input.clear();
+  touch.clear();
+  ui.setTournament(null);
+  sync();
+  const recent = tournamentRecentSnapshots.get(message.matchId);
+  if (recent) applyTournamentClientSnapshot(recent);
 }
 
-function handleTournamentOnlineError(message) {
-  if (!tournamentPendingMatch) return;
-  const setup = tournamentPendingMatch;
-  tournamentPendingMatch = null;
-  tournamentOpenMatchId = setup.matchId;
-  tournamentNotice = message || 'Maç bağlantısı kurulamadı.';
-  refreshTournamentView();
-}
-
-function handleTournamentOnlineDisconnected(message) {
-  if (tournamentPendingMatch) {
-    handleTournamentOnlineError(message);
-    return;
-  }
-  if (tournamentMatch && tournamentMatch.mode === 'h2h') {
-    const ctx = tournamentMatch;
-    const opponentId = ctx.role === 'host' ? ctx.awayId : ctx.homeId;
-    const opponent = tournamentPlayerById(opponentId);
-    convertLocalMatchToBot(
-      opponentId,
-      tournamentBotDifficultyFor(opponent, CONFIG.tournament.awayBotDifficulty),
-    );
-    return;
-  }
-  if (tournamentMatch) {
-    tournamentNotice = message || 'Rakip bağlantısı kesildi.';
-  }
-}
-
-function handleTournamentOnlineSnapshot(seq, state) {
+function applyTournamentClientSnapshot(data) {
   const ctx = tournamentMatch;
-  if (!ctx || ctx.mode !== 'h2h' || ctx.role !== 'guest') return;
-  if (!Number.isInteger(seq) || seq <= ctx.lastSeq) return;
-  if (!state || typeof state !== 'object') return;
-  ctx.lastSeq = seq;
-  const snapshot = { seq, state, t: performance.now() };
+  if (!ctx || ctx.mode !== 'client' || data.matchId !== ctx.matchId) return;
+  if (!Number.isInteger(data.seq) || data.seq <= ctx.lastSeq) return;
+  if (!data.state || typeof data.state !== 'object') return;
+  ctx.lastSeq = data.seq;
+  const snapshot = { seq: data.seq, state: data.state, t: performance.now() };
   ctx.guestSnaps.push(snapshot);
   if (ctx.guestSnaps.length > 10) ctx.guestSnaps.shift();
   const before = curr;
-  curr = state;
-  prev = state;
-  playSounds(before, state);
-  if (state.phase === 'gameover') finishTournamentLocalMatch();
+  curr = data.state;
+  prev = data.state;
+  playSounds(before, data.state);
 }
 
-function handleTournamentRemoteInput(input) {
-  if (!input || typeof input !== 'object') return;
-  if (input.jump && !tournamentRemoteInput.jump) tournamentRemoteJumpLatch = true;
-  if (input.kick && !tournamentRemoteInput.kick) tournamentRemoteKickLatch = true;
-  if (input.fireShot && !tournamentRemoteInput.fireShot) tournamentRemoteFireLatch = true;
-  tournamentRemoteInput = {
-    left: Boolean(input.left),
-    right: Boolean(input.right),
-    jump: Boolean(input.jump),
-    kick: Boolean(input.kick),
-    fireShot: Boolean(input.fireShot),
-  };
-}
-
-function consumeTournamentRemoteInput() {
-  const input = {
-    left: tournamentRemoteInput.left,
-    right: tournamentRemoteInput.right,
-    jump: tournamentRemoteInput.jump || tournamentRemoteJumpLatch,
-    kick: tournamentRemoteInput.kick || tournamentRemoteKickLatch,
-    fireShot: tournamentRemoteInput.fireShot || tournamentRemoteFireLatch,
-  };
-  tournamentRemoteJumpLatch = false;
-  tournamentRemoteKickLatch = false;
-  tournamentRemoteFireLatch = false;
-  return input;
-}
-
-function reportTournamentMatchResult(matchId, score) {
-  if (tournamentNet?.isHost()) {
-    handleTournamentClientMessage(tournamentLocalId, {
-      t: 'match-result',
-      matchId,
-      score,
-    });
-  } else if (tournamentNet) {
-    tournamentNet.sendRequest({ t: 'match-result', matchId, score });
-    refreshTournamentView();
+function handleTournamentClientMatchEnd(data) {
+  if (tournamentMatch?.matchId === data.matchId) {
+    tournamentMatch = null;
+    bot = null;
+    prev = null;
   }
-}
-
-function tournamentHomeScore(ctx, score) {
-  const [first, second] = score || [0, 0];
-  if (ctx.mode === 'bot') {
-    if (ctx.scoreOrientation === 'home-away') return [first, second];
-    return ctx.humanIsHome ? [first, second] : [second, first];
-  }
-  return [first, second];
-}
-
-function maybeReportTournamentLiveScore(ctx) {
-  if (!ctx || !tournamentState) return;
-  const score = tournamentHomeScore(ctx, curr.score);
-  const key = score.join(':');
-  if (ctx.lastReportedScore === key) return;
-  const match = tournamentState.matches?.find((item) => item.id === ctx.matchId);
-  if (!match || match.status !== 'live') return;
-  ctx.lastReportedScore = key;
-  const message = { t: 'match-score', matchId: ctx.matchId, score };
-  if (tournamentNet?.isHost()) {
-    handleTournamentClientMessage(tournamentLocalId, message);
-  } else if (tournamentNet) {
-    tournamentNet.sendRequest(message);
-  }
-}
-
-function finishTournamentLocalMatch() {
-  const ctx = tournamentMatch;
-  if (!ctx) return;
-  const reportScore = tournamentHomeScore(ctx, curr.score);
-  const matchId = ctx.matchId;
-  tournamentMatch = null;
-  bot = null;
-  prev = null;
-  tournamentResultMatchId = matchId;
+  tournamentResultMatchId = data.matchId;
   tournamentOpenMatchId = null;
-  tournamentPendingMatch = null;
-  reportTournamentMatchResult(matchId, reportScore);
+  refreshTournamentView();
+  sync();
 }
 
 function stepTournamentMatch() {
   const ctx = tournamentMatch;
   if (!ctx) return;
-  if (ctx.mode === 'h2h' && ctx.role === 'guest') {
-    const inputs = readInputs();
-    tournamentOnline.sendInput(inputs[0]);
-    return;
-  }
-  const rawInputs = readInputs();
-  let inputs;
-  if (ctx.mode === 'bot') {
-    inputs = [{ ...IDLE_INPUT }, { ...IDLE_INPUT }];
-    const humanIndex = ctx.humanIndex ?? 0;
-    inputs[humanIndex] = { ...rawInputs[0] };
-    inputs[1 - humanIndex] = bot ? bot.input(curr) : { ...IDLE_INPUT };
-  } else {
-    inputs = rawInputs;
-    if (ctx.role === 'host') inputs[1] = consumeTournamentRemoteInput();
-  }
-  prev = curr;
-  curr = advance(curr, inputs);
-  playSounds(prev, curr);
-  for (const warning of curr.warnings || []) console.warn(`[hornets] ${warning}`);
-  if (
-    ctx.mode === 'bot' ||
-    (ctx.mode === 'h2h' && ctx.role === 'host')
-  ) {
-    maybeReportTournamentLiveScore(ctx);
-  }
-  if (ctx.mode === 'h2h' && ctx.role === 'host') {
-    ctx.snapshotTicks += 1;
-    if (ctx.snapshotTicks >= SNAPSHOT_EVERY_TICKS) {
-      ctx.snapshotTicks = 0;
-      ctx.seq += 1;
-      tournamentOnline.sendSnapshot(ctx.seq, curr);
-    }
-  }
-  if (curr.phase === 'gameover') {
-    // Make sure the guest receives the final score even if this tick was not a
-    // regular snapshot tick. Keep the online connection open until the next
-    // tournament match or menu exit so the packet is not dropped.
-    if (ctx.mode === 'h2h' && ctx.role === 'host') {
-      ctx.seq += 1;
-      tournamentOnline.sendSnapshot(ctx.seq, curr);
-    }
-    finishTournamentLocalMatch();
-  }
+  if (ctx.mode !== 'client') return;
+  const inputs = readInputs();
+  ctx.inputSeq += 1;
+  tournamentNet?.sendFast({
+    t: 'input',
+    matchId: ctx.matchId,
+    seq: ctx.inputSeq,
+    input: inputs[0],
+  });
 }
 
 function closeOnlineUi() {
@@ -2586,7 +2561,7 @@ function updateOrientation() {
   const blocked = isPortraitBlocked();
   document.body.classList.toggle('is-portrait-blocked', blocked);
   document.getElementById('rotate').hidden = !blocked;
-  if (tournamentMatch || tournamentPendingMatch) return;
+  if (tournamentMatch) return;
 
   if (blocked && !pausedForPortrait) {
     if (onlineRole === 'guest') {
@@ -2631,8 +2606,14 @@ function releaseInputs() {
 function autoPause() {
   if (tournamentMatch) {
     releaseInputs();
-    if (tournamentMatch.mode === 'h2h' && tournamentMatch.role === 'guest') {
-      tournamentOnline.sendInput(IDLE_INPUT);
+    if (tournamentMatch.mode === 'client' && tournamentNet) {
+      tournamentMatch.inputSeq += 1;
+      tournamentNet.sendFast({
+        t: 'input',
+        matchId: tournamentMatch.matchId,
+        seq: tournamentMatch.inputSeq,
+        input: { ...IDLE_INPUT },
+      });
     }
     return;
   }
@@ -2666,6 +2647,15 @@ window.addEventListener('keydown', (event) => {
   ) {
     event.preventDefault();
     toggleSound();
+    return;
+  }
+
+  if (code === 'F3') {
+    if (tournamentNet) {
+      event.preventDefault();
+      tournamentF3Visible = !tournamentF3Visible;
+      updateTournamentF3();
+    }
     return;
   }
 
@@ -2804,7 +2794,15 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('blur', autoPause);
 window.addEventListener('pagehide', autoPause);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) autoPause();
+  if (document.hidden) {
+    autoPause();
+    if (tournamentNet?.isHost() && tournamentState) {
+      tournamentHostHiddenSince = Date.now();
+    }
+  } else if (tournamentNet?.isHost()) {
+    clearHostHiddenWarning();
+    requestTournamentWakeLock();
+  }
 });
 window.addEventListener('resize', updateOrientation);
 window.addEventListener('orientationchange', updateOrientation);
@@ -2848,15 +2846,8 @@ const loop = createLoop({
   maxFrameSeconds: CONFIG.loop.maxFrameSeconds,
   maxStepsPerFrame: CONFIG.loop.maxStepsPerFrame,
   onStep() {
-    if (tournamentNet?.isHost() && tournamentState?.phase === TOURNAMENT_PHASES.ROUND) {
-      const now = Date.now();
-      if (now >= tournamentTickAt) {
-        tournamentTickAt = now + 250;
-        hostTickTournament(now);
-      }
-    }
     if (tournamentMatch) {
-      stepTournamentMatch();
+      if (tournamentMatch.mode === 'client') stepTournamentMatch();
       return;
     }
     if (onlineRole === 'guest' && guestInMatch) {
@@ -2884,7 +2875,7 @@ const loop = createLoop({
     sync();
   },
   onRender(alpha) {
-    if (tournamentMatch?.mode === 'h2h' && tournamentMatch.role === 'guest') {
+    if (tournamentMatch?.mode === 'client') {
       drawSnapshotsFrame(tournamentMatch.guestSnaps);
       return;
     }

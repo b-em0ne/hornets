@@ -67,6 +67,8 @@ export function createUI({
   const onlineCancelBtn = document.getElementById('btn-online-cancel');
   const onlineHud = document.getElementById('online-hud');
   const tournamentViewEl = document.getElementById('tournament-view');
+  const tournamentBannerEl = document.getElementById('tournament-banner');
+  const tournamentF3El = document.getElementById('tournament-f3');
   const tournamentCreateBtn = document.getElementById('btn-tournament-create');
   const tournamentJoinBtn = document.getElementById('btn-tournament-join');
   const pauseNote = document.getElementById('pause-note');
@@ -457,6 +459,45 @@ export function createUI({
     clearNode(tournamentViewEl);
     if (!view) return;
 
+    if (view.kind === 'host-choice') {
+      const card = makeEl('div', 'card card-small tournament-card');
+      card.append(
+        makeEl('p', 'eyebrow', 'Turnuva'),
+        makeEl('h2', '', 'Turnuva Kur'),
+        makeEl(
+          'p',
+          'menu-note',
+          'Dedicated host olarak oynamadan tüm maçları senin cihazın yönetebilir.',
+        ),
+      );
+      const actions = makeEl('div', 'tournament-choice-actions');
+      const only = makeEl(
+        'button',
+        `btn${view.phoneDefault ? '' : ' btn-primary'}`,
+        'Sadece Ev Sahibi (Oynamam)',
+      );
+      only.type = 'button';
+      only.dataset.tournamentAction = 'host-choice-only';
+      const play = makeEl(
+        'button',
+        `btn${view.phoneDefault ? ' btn-primary' : ''}`,
+        'Ev Sahibi + Oyna',
+      );
+      play.type = 'button';
+      play.dataset.tournamentAction = 'host-choice-play';
+      if (view.phoneDefault) actions.append(play, only);
+      else actions.append(only, play);
+      card.append(actions);
+      const row = makeEl('div', 'button-row');
+      const back = makeEl('button', 'btn', 'Geri');
+      back.type = 'button';
+      back.dataset.tournamentAction = 'host-choice-back';
+      row.append(back);
+      card.append(row);
+      tournamentViewEl.append(card);
+      return;
+    }
+
     if (view.kind === 'join') {
       const card = makeEl('div', 'card card-small tournament-card');
       card.append(
@@ -542,6 +583,7 @@ export function createUI({
       const local = getTournamentPlayer(state, localId);
       const info = getTournamentLobbyInfo(state);
       const isHost = state.hostId === localId;
+      const dedicatedHost = Boolean(state.settings?.dedicatedHost);
       const card = makeEl('div', 'card tournament-card');
       card.append(
         makeEl('p', 'eyebrow', 'Turnuva Odası \u00b7 Lobide'),
@@ -551,6 +593,13 @@ export function createUI({
           'p',
           'tournament-summary',
           `${info.humans} insan \u00b7 ${info.botCount} bot eklenecek \u00b7 ${info.slots} takım`,
+        ),
+        makeEl(
+          'p',
+          'tournament-host-mode',
+          dedicatedHost
+            ? 'Ev sahibi modu: Sadece Ev Sahibi (oynamıyor, karakteri yok)'
+            : 'Ev sahibi modu: Ev Sahibi + Oyna',
         ),
       );
       const list = makeEl('ul', 'tournament-player-list');
@@ -651,14 +700,16 @@ export function createUI({
       card.append(settings);
 
       const actions = makeEl('div', 'button-row tournament-actions');
-      const ready = makeEl(
-        'button',
-        `btn${local?.ready ? '' : ' btn-primary'}`,
-        local?.ready ? 'Hazır Değilim' : 'Hazırım',
-      );
-      ready.type = 'button';
-      ready.dataset.tournamentAction = 'toggle-ready';
-      actions.append(ready);
+      if (local) {
+        const ready = makeEl(
+          'button',
+          `btn${local.ready ? '' : ' btn-primary'}`,
+          local.ready ? 'Hazır Değilim' : 'Hazırım',
+        );
+        ready.type = 'button';
+        ready.dataset.tournamentAction = 'toggle-ready';
+        actions.append(ready);
+      }
       if (isHost) {
         const start = makeEl('button', 'btn btn-primary', 'Turnuvayı Başlat');
         start.type = 'button';
@@ -698,9 +749,83 @@ export function createUI({
     if (view.kind === 'bracket') {
       const state = view.state;
       const localId = view.localId;
+      const liveList = Array.isArray(view.liveMatches) ? view.liveMatches : [];
+      const liveById = new Map(liveList.map((item) => [item.matchId, item]));
+      const nameOf = (id) => state.players.find((player) => player.id === id)?.name || '?';
       const card = makeEl('div', 'card tournament-card tournament-bracket-card');
       card.append(makeEl('p', 'eyebrow', 'Turnuva'), makeEl('h2', '', 'Turnuva Bracketi'));
       if (view.notice) card.append(makeEl('p', 'tournament-notice', view.notice));
+      if (view.hostView) {
+        const panel = makeEl('section', 'tournament-host-panel');
+        panel.append(
+          makeEl(
+            'h3',
+            '',
+            state.settings?.dedicatedHost
+              ? 'Dedicated Host \u00b7 Sadece Y\u00f6netim'
+              : 'Host Paneli',
+          ),
+        );
+        const liveTitle = makeEl('h3', '', 'Canl\u0131 Ma\u00e7lar');
+        liveTitle.style.marginTop = '8px';
+        panel.append(liveTitle);
+        const liveUl = makeEl('ul', 'tournament-live-list');
+        if (!liveList.length) {
+          liveUl.append(makeEl('li', '', '\u015eu an oynanan ma\u00e7 yok.'));
+        } else {
+          for (const item of liveList) {
+            liveUl.append(
+              makeEl(
+                'li',
+                '',
+                `${nameOf(item.homeId)} ${item.score[0]} - ${item.score[1]} ${nameOf(item.awayId)} \u00b7 ${item.timeLeft} sn`,
+              ),
+            );
+          }
+        }
+        panel.append(liveUl);
+        const pingTitle = makeEl('h3', '', 'Oyuncu Pingleri');
+        pingTitle.style.marginTop = '8px';
+        panel.append(pingTitle);
+        const pingUl = makeEl('ul', 'tournament-ping-list');
+        const pings = view.pings || {};
+        const humanRows = state.players.filter((player) => !player.isBot);
+        for (const player of humanRows) {
+          const isLocalPlayer = player.id === localId;
+          const ping = isLocalPlayer ? 0 : pings[player.id];
+          const weak =
+            !isLocalPlayer &&
+            ping != null &&
+            ping > CONFIG.tournament.weakPingMs;
+          const li = makeEl('li', weak ? 'is-weak' : '');
+          li.textContent =
+            `${player.name}: ` +
+            (isLocalPlayer
+              ? 'yerel'
+              : ping == null
+                ? '...'
+                : `${ping} ms`) +
+            (weak ? ' (zay\u0131f)' : '') +
+            (player.away || player.connected === false ? ' \u00b7 Uzakta' : '');
+          pingUl.append(li);
+        }
+        if (!humanRows.length) pingUl.append(makeEl('li', '', 'Hen\u00fcz oyuncu yok.'));
+        panel.append(pingUl);
+        const hostActions = makeEl('div', 'tournament-host-actions');
+        const pauseBtn = makeEl(
+          'button',
+          `btn${view.paused ? ' btn-primary' : ''}`,
+          view.paused ? 'Devam Et' : 'Duraklat',
+        );
+        pauseBtn.type = 'button';
+        pauseBtn.dataset.tournamentAction = 'toggle-pause';
+        const closeBtn = makeEl('button', 'btn', 'Oday\u0131 Kapat');
+        closeBtn.type = 'button';
+        closeBtn.dataset.tournamentAction = 'leave';
+        hostActions.append(pauseBtn, closeBtn);
+        panel.append(hostActions);
+        card.append(panel);
+      }
       const activeRound = state.rounds?.[state.roundIndex];
       const localMatch = activeRound
         ? state.matches.find(
@@ -738,8 +863,12 @@ export function createUI({
           head.append(makeEl('span', 'tournament-match-label', match.label));
           let statusText = 'Bekliyor';
           if (match.status === 'starting') statusText = 'Hazırlanıyor';
-          else if (match.status === 'live') statusText = 'Oynanıyor';
-          else if (match.status === 'done') {
+          else if (match.status === 'live') {
+            const liveInfo = liveById.get(match.id);
+            statusText = liveInfo
+              ? `${liveInfo.score[0]} - ${liveInfo.score[1]} \u00b7 ${liveInfo.timeLeft} sn`
+              : 'Oynanıyor';
+          } else if (match.status === 'done') {
             statusText = match.penalty
               ? `${match.score[0]} - ${match.score[1]} (Pen. ${match.penalty.homeScore}-${match.penalty.awayScore})`
               : `${match.score[0]} - ${match.score[1]}`;
@@ -792,7 +921,7 @@ export function createUI({
         section.append(list);
         card.append(section);
       }
-      if (!localMatch) {
+      if (!localMatch && (!view.hostView || !state.settings?.dedicatedHost)) {
         const localDone = [...(state.matches || [])]
           .reverse()
           .find(
@@ -1009,6 +1138,28 @@ export function createUI({
 
   function setTournament(view) {
     renderTournament(view);
+  }
+
+  function setTournamentBanner(message) {
+    if (!tournamentBannerEl) return;
+    tournamentBannerEl.hidden = !message;
+    tournamentBannerEl.textContent = message || '';
+  }
+
+  function setTournamentF3(info) {
+    if (!tournamentF3El) return;
+    if (!info || !info.visible) {
+      tournamentF3El.hidden = true;
+      tournamentF3El.textContent = '';
+      tournamentF3El.classList.remove('is-weak');
+      return;
+    }
+    const pingText = info.ping == null ? '...' : `${info.ping} ms`;
+    const lines = [info.host ? 'Rol: Host' : 'Rol: Oyuncu', `Ping: ${pingText}`];
+    if (info.weak) lines.push(`ZAYIF BA\u011eLANTI (> ${info.weakLimit} ms)`);
+    tournamentF3El.hidden = false;
+    tournamentF3El.textContent = lines.join('\n');
+    tournamentF3El.classList.toggle('is-weak', Boolean(info.weak));
   }
 
   function setRematchState({ disabled = false, note = '' } = {}) {
@@ -1551,6 +1702,8 @@ export function createUI({
     setJoinError,
     setJoinValue,
     setTournament,
+    setTournamentBanner,
+    setTournamentF3,
     setRematchState,
     setLeague,
     setLeagueMenu,
