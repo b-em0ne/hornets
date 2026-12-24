@@ -202,6 +202,12 @@ export const CONFIG = {
     ],
   },
 
+  // Mobile in-match emoji reactions (assets/emojis.jpeg: 3 emojis side by side).
+  emojis: {
+    count: 3,
+    displayMs: 2400,
+  },
+
   online: {
     protocolVersion: 9,
     roomPrefix: 'hornets-room-',

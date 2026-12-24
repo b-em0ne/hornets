@@ -1188,6 +1188,187 @@ body[data-device="mobile"] .desktop-only {
   color: #ffb4b4;
 }
 
+/* Mobile emoji reactions: talking-cloud picker + speech bubbles above goal nets. */
+.emoji-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+}
+
+.emoji-layer[hidden] {
+  display: none;
+}
+
+.emoji-picker[hidden] {
+  display: none;
+}
+
+.emoji-picker {
+  position: absolute;
+  top: max(50px, 13%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 3px solid var(--outline);
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 4px 0 var(--outline);
+  pointer-events: auto;
+}
+
+.emoji-picker.side-left {
+  left: max(10px, env(safe-area-inset-left));
+}
+
+.emoji-picker.side-right {
+  right: max(10px, env(safe-area-inset-right));
+}
+
+.emoji-picker::after {
+  content: "";
+  position: absolute;
+  bottom: -9px;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border-right: 3px solid var(--outline);
+  border-bottom: 3px solid var(--outline);
+  transform: rotate(45deg);
+}
+
+.emoji-picker.side-left::after {
+  left: 22px;
+}
+
+.emoji-picker.side-right::after {
+  right: 22px;
+}
+
+.emoji-picker.is-sent {
+  animation: emoji-cloud-bounce 0.32s ease;
+}
+
+.emoji-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 2px solid rgba(23, 33, 43, 0.55);
+  border-radius: 50%;
+  background-color: #ffffff;
+  background-image: url("../assets/emojis.jpeg");
+  background-repeat: no-repeat;
+  background-size: 300% auto;
+  background-position-y: 50%;
+  box-shadow: 0 2px 0 rgba(23, 33, 43, 0.35);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.emoji-btn:active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow: none;
+}
+
+.emoji-btn:focus-visible {
+  outline: 3px solid var(--p2);
+  outline-offset: 2px;
+}
+
+.emoji-btn[data-emoji="0"],
+.emoji-bubble[data-emoji="0"] {
+  background-position-x: 0%;
+}
+
+.emoji-btn[data-emoji="1"],
+.emoji-bubble[data-emoji="1"] {
+  background-position-x: 50%;
+}
+
+.emoji-btn[data-emoji="2"],
+.emoji-bubble[data-emoji="2"] {
+  background-position-x: 100%;
+}
+
+.emoji-bubble {
+  position: absolute;
+  top: max(112px, 28%);
+  width: 62px;
+  height: 62px;
+  border: 3px solid var(--outline);
+  border-radius: 50%;
+  background-color: #ffffff;
+  background-image: url("../assets/emojis.jpeg");
+  background-repeat: no-repeat;
+  background-size: 300% auto;
+  background-position-y: 50%;
+  box-shadow: 0 4px 0 var(--outline);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  pointer-events: none;
+}
+
+.emoji-bubble.side-left {
+  left: max(16px, env(safe-area-inset-left));
+}
+
+.emoji-bubble.side-right {
+  right: max(16px, env(safe-area-inset-right));
+}
+
+.emoji-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  width: 15px;
+  height: 15px;
+  background: #ffffff;
+  border-right: 3px solid var(--outline);
+  border-bottom: 3px solid var(--outline);
+  transform: rotate(45deg);
+}
+
+.emoji-bubble.side-left::after {
+  left: 12px;
+}
+
+.emoji-bubble.side-right::after {
+  right: 12px;
+}
+
+.emoji-bubble.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  animation: emoji-cloud-pop 0.34s ease;
+}
+
+@keyframes emoji-cloud-pop {
+  0% {
+    transform: scale(0.55) rotate(-8deg);
+  }
+  70% {
+    transform: scale(1.1) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes emoji-cloud-bounce {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08) rotate(-2deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .tournament-bracket-card {
   text-align: left;
 }

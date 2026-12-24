@@ -415,10 +415,20 @@ test('separate fast channel carries inputs and snapshots; reliable stays for roo
   assertEqual(guest.hostFastMessages.length, 1, 'guest receives fast snapshot');
   assertEqual(guest.hostFastMessages[0].matchId, 'm0');
   assertEqual(guest.hostFastMessages[0].state.tick, 1);
+  // Emoji reactions use the same fast channel in both directions.
+  guest.net.sendFast({ t: 'emoji', matchId: 'm0', index: 1 });
+  await flush();
+  assertEqual(host.fastMessages[host.fastMessages.length - 1].data.t, 'emoji');
+  assertEqual(host.fastMessages[host.fastMessages.length - 1].data.index, 1);
+  host.net.sendFastToPlayer('guest-1', { t: 'emoji', matchId: 'm0', index: 2 });
+  await flush();
+  assertEqual(guest.hostFastMessages[guest.hostFastMessages.length - 1].t, 'emoji');
+  assertEqual(guest.hostFastMessages[guest.hostFastMessages.length - 1].index, 2);
   // Reliable room state remains separate from the fast channel.
+  const fastCount = host.fastMessages.length;
   host.net.setMatchSeconds(60);
   await flush();
-  assertEqual(host.fastMessages.length, 1, 'reliable events do not use fast channel');
+  assertEqual(host.fastMessages.length, fastCount, 'reliable events do not use fast channel');
 });
 
 test('duplicate join, full room, version mismatch and wrong code are rejected', async () => {

@@ -125,7 +125,12 @@ desktop and mobile.
 On mobile, **2 Players** is hidden (one phone has one set of buttons). Touch
 controls sit in a reserved bar below the field: left/right on the left, Jump
 and Kick on the right, with multi-touch so moving and jumping/kicking work
-together. The first screen asks **Desktop or Mobile?** (preselected from touch
+together. Mobile matches also show a talking-cloud emoji picker above the
+local goal net with the three bee reactions from `assets/emojis.jpeg` (crying,
+happy, angry). Tapping one sends it continuously during the match: the sender
+sees a speech-cloud bubble above their net and the other player receives it
+as a cloud above the sender's net (online 1v1, and relayed by the tournament
+host in tournament matches; local bot matches show it locally). The first screen asks **Desktop or Mobile?** (preselected from touch
 capability), remembers the answer in `localStorage`, and the **Layout** chips on
 the main menu change it later. Portrait mobile shows **Rotate your phone** and
 pauses the match; the layout respects safe areas and disables scrolling, zoom,
@@ -814,3 +819,10 @@ sustained 144 Hz play on a real device.
   Lock and background-tab warning. Reliable/fast PeerJS channels, pending-input
   timeout, dead-ball reconnect handback, F3 ping/weak-connection overlay, and
   ping list added. SW cache `v5.0.55`; 137 tests pass.
+
+- **Mobile emoji reactions** - added `assets/emojis.jpeg` (three bee emojis:
+  crying, happy, angry) with a mobile-only talking-cloud picker above the local
+  goal net during matches, and speech-cloud bubbles above the sender's net for
+  both players. Emojis can be sent continuously; online 1v1 sends them over the
+  existing peer connection and tournament matches relay them through the host's
+  fast channel. SW cache `v5.0.57`.

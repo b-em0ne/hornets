@@ -328,7 +328,7 @@ export function createTournamentNet(options = {}) {
       return;
     }
     if (entry.kind === 'fast') {
-      if (entry.playerId && data.t === 'input') {
+      if (entry.playerId && (data.t === 'input' || data.t === 'emoji')) {
         emit('onFastMessage', entry.playerId, data);
       } else if (entry.playerId && data.t === 'pong' && typeof data.ts === 'number') {
         const ms = Math.max(0, Math.round(Date.now() - data.ts));
@@ -637,7 +637,7 @@ export function createTournamentNet(options = {}) {
       send(target, { t: 'ping', ts: Date.now() });
       return;
     }
-    if (data.t === 'snap') emit('onHostFastMessage', data);
+    if (data.t === 'snap' || data.t === 'emoji') emit('onHostFastMessage', data);
   }
 
   function ensureFastChannel() {

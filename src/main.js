@@ -166,7 +166,24 @@ const renderer = createRenderer(canvas, heads);
 const input = createKeyboardInput(window);
 const touch = createTouchInput(document.getElementById('touch-controls'));
 const touchFireBtn = document.querySelector('.touch-fire');
+const emojiLayerEl = document.getElementById('emoji-layer');
+const emojiPickerEl = document.getElementById('emoji-picker');
+const emojiBubbleEls = [
+  document.getElementById('emoji-bubble-left'),
+  document.getElementById('emoji-bubble-right'),
+];
+const emojiBubbleTimers = [0, 0];
+let emojiUiKey = '';
+let emojiActiveSide = 0;
 let lastFireButtonState = '';
+
+if (emojiPickerEl) {
+  emojiPickerEl.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-emoji]');
+    if (!button) return;
+    sendLocalEmoji(Number(button.dataset.emoji));
+  });
+}
 
 document.title = TITLE;
 document.getElementById('menu-title').textContent = TITLE;
@@ -315,6 +332,7 @@ online = createOnline({
   onRemoteInput: handleRemoteInput,
   onPing: handlePing,
   onRemoteRematch: handleRemoteRematch,
+  onEmoji: handleOnlineEmoji,
 });
 
 function myHeadId() {
@@ -1243,13 +1261,47 @@ function handleTournamentPlayerPing(playerId, ping) {
 }
 
 function handleTournamentHostFastMessage(playerId, data) {
-  if (!data || data.t !== 'input' || !tournamentHostSim || !tournamentState) return;
-  if (tournamentState.phase !== TOURNAMENT_PHASES.ROUND) return;
-  tournamentHostSim.setInput(data.matchId, playerId, data.input, data.seq);
+  if (!data || !tournamentState) return;
+  if (data.t === 'input') {
+    if (!tournamentHostSim || tournamentState.phase !== TOURNAMENT_PHASES.ROUND) return;
+    tournamentHostSim.setInput(data.matchId, playerId, data.input, data.seq);
+    return;
+  }
+  if (data.t === 'emoji' && tournamentState.phase === TOURNAMENT_PHASES.ROUND) {
+    const value = normalizeEmojiIndex(data.index);
+    if (value === null) return;
+    const match = tournamentState.matches?.find((item) => item.id === data.matchId);
+    if (!match || (match.homeId !== playerId && match.awayId !== playerId)) return;
+    const opponentId = match.homeId === playerId ? match.awayId : match.homeId;
+    if (opponentId === tournamentLocalId) {
+      if (!isEmojiMatchActive()) return;
+      const senderSide = match.homeId === playerId ? 0 : 1;
+      showEmojiBubble(senderSide, value);
+      return;
+    }
+    const opponent = tournamentPlayerById(opponentId);
+    if (opponent && !opponent.isBot && !opponent.away) {
+      tournamentNet?.sendFastToPlayer(opponentId, {
+        t: 'emoji',
+        matchId: data.matchId,
+        index: value,
+      });
+    }
+  }
 }
 
 function handleTournamentClientFastMessage(data) {
-  if (!data || data.t !== 'snap') return;
+  if (!data || typeof data !== 'object') return;
+  if (data.t === 'emoji') {
+    if (!tournamentMatch || tournamentMatch.mode !== 'client') return;
+    if (data.matchId !== tournamentMatch.matchId) return;
+    const value = normalizeEmojiIndex(data.index);
+    if (value === null || !isEmojiMatchActive()) return;
+    const senderSide = tournamentMatch.homeId === tournamentLocalId ? 1 : 0;
+    showEmojiBubble(senderSide, value);
+    return;
+  }
+  if (data.t !== 'snap') return;
   tournamentRecentSnapshots.set(data.matchId, data);
   if (tournamentRecentSnapshots.size > 8) {
     const oldest = tournamentRecentSnapshots.keys().next().value;
@@ -2458,7 +2510,122 @@ function updateFireButton() {
   );
 }
 
+function normalizeEmojiIndex(value) {
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 0 || index >= CONFIG.emojis.count) return null;
+  return index;
+}
+
+function isEmojiMatchActive() {
+  return (
+    device === 'mobile' &&
+    !deviceScreen &&
+    !pickMode &&
+    !leagueScreen &&
+    !onlineScreen &&
+    !tournamentView &&
+    screenFor() === null &&
+    curr &&
+    ['kickoff', 'playing', 'goal'].includes(curr.phase)
+  );
+}
+
+function emojiSideForActiveMatch() {
+  if (tournamentMatch) {
+    if (tournamentMatch.mode === 'bot') return 0;
+    if (tournamentMatch.homeId === tournamentLocalId) return 0;
+    if (tournamentMatch.awayId === tournamentLocalId) return 1;
+    return 0;
+  }
+  if (onlineRole === 'guest') return 1;
+  return 0;
+}
+
+function showEmojiBubble(side, index) {
+  const bubble = emojiBubbleEls[side];
+  if (!bubble) return;
+  const value = normalizeEmojiIndex(index);
+  if (value === null) return;
+  if (emojiBubbleTimers[side]) clearTimeout(emojiBubbleTimers[side]);
+  bubble.dataset.emoji = String(value);
+  bubble.classList.remove('is-visible');
+  void bubble.offsetWidth;
+  bubble.classList.add('is-visible');
+  emojiBubbleTimers[side] = setTimeout(() => {
+    bubble.classList.remove('is-visible');
+    emojiBubbleTimers[side] = 0;
+  }, CONFIG.emojis.displayMs);
+}
+
+function updateEmojiUi() {
+  const active = isEmojiMatchActive();
+  const side = active ? emojiSideForActiveMatch() : 0;
+  const key = `${active}:${side}`;
+  if (key === emojiUiKey) return;
+  emojiUiKey = key;
+  if (!emojiLayerEl) return;
+  emojiLayerEl.hidden = !active;
+  if (!active) {
+    emojiPickerEl.hidden = true;
+    for (let index = 0; index < emojiBubbleEls.length; index += 1) {
+      const bubble = emojiBubbleEls[index];
+      if (emojiBubbleTimers[index]) {
+        clearTimeout(emojiBubbleTimers[index]);
+        emojiBubbleTimers[index] = 0;
+      }
+      bubble?.classList.remove('is-visible');
+    }
+    return;
+  }
+  emojiActiveSide = side;
+  emojiPickerEl.hidden = false;
+  emojiPickerEl.classList.toggle('side-left', side === 0);
+  emojiPickerEl.classList.toggle('side-right', side === 1);
+}
+
+function sendLocalEmoji(index) {
+  const value = normalizeEmojiIndex(index);
+  if (value === null || !isEmojiMatchActive()) return;
+  const side = emojiActiveSide;
+  if (emojiPickerEl) {
+    emojiPickerEl.classList.remove('is-sent');
+    void emojiPickerEl.offsetWidth;
+    emojiPickerEl.classList.add('is-sent');
+    setTimeout(() => emojiPickerEl.classList.remove('is-sent'), 360);
+  }
+  showEmojiBubble(side, value);
+  if (tournamentMatch) {
+    if (tournamentMatch.mode === 'client') {
+      tournamentNet?.sendFast({
+        t: 'emoji',
+        matchId: tournamentMatch.matchId,
+        index: value,
+      });
+    } else if (tournamentMatch.mode === 'host') {
+      const opponentId = side === 0 ? tournamentMatch.awayId : tournamentMatch.homeId;
+      const opponent = tournamentPlayerById(opponentId);
+      if (opponent && !opponent.isBot && !opponent.away) {
+        tournamentNet?.sendFastToPlayer(opponentId, {
+          t: 'emoji',
+          matchId: tournamentMatch.matchId,
+          index: value,
+        });
+      }
+    }
+    return;
+  }
+  if (onlineRole) online?.sendEmoji(value);
+}
+
+function handleOnlineEmoji(index) {
+  const value = normalizeEmojiIndex(index);
+  if (value === null || !isEmojiMatchActive()) return;
+  const senderSide = onlineRole === 'guest' ? 0 : 1;
+  showEmojiBubble(senderSide, value);
+}
+
 function sync() {
+  updateEmojiUi();
   updateFireButton();
   const screen = screenFor();
   document.body.classList.toggle('is-playing', screen === null && device === 'mobile');

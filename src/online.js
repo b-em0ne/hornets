@@ -206,6 +206,14 @@ export function createOnline(handlers = {}) {
       case 'rematch':
         if (ready) emit('onRemoteRematch');
         return;
+      case 'emoji': {
+        if (!ready) return;
+        const index = Number(data.index);
+        if (Number.isInteger(index) && index >= 0 && index < CONFIG.emojis.count) {
+          emit('onEmoji', index);
+        }
+        return;
+      }
       default:
     }
   }
@@ -435,6 +443,12 @@ export function createOnline(handlers = {}) {
     sendRematch() {
       if (!ready) return false;
       return send({ t: 'rematch' });
+    },
+    sendEmoji(index) {
+      if (!ready) return false;
+      const value = Number(index);
+      if (!Number.isInteger(value) || value < 0 || value >= CONFIG.emojis.count) return false;
+      return send({ t: 'emoji', index: value });
     },
   };
 }
